@@ -27,6 +27,7 @@ import type {
 import {
   byteOrder,
   completenessLine,
+  emitsVerifyUrl,
   isPublicEntry,
   orderedForSurface,
   PLATFORM_ICONS,
@@ -66,13 +67,19 @@ export interface RenderOptions {
   assets?: readonly MediaAsset[];
 }
 
-/** Deterministic credential row: **Title** (kind) — issuer, years · [verify](url). */
+/** Deterministic credential row: **Title** (kind) — issuer, years · [verify](url).
+ *  D32 (#556): the link is the credential's own proof, so `lookup`/`request`
+ *  withhold it — the URL stays in the SSOT (§18.4) and the row stops asserting
+ *  that a consultation channel is the title's record. */
 function credentialLine(c: Credential): string {
   const years =
     c.issued !== undefined
       ? `, ${c.issued.slice(0, 4)}${c.expires !== undefined ? `–${c.expires.slice(0, 4)}` : ""}`
       : "";
-  const verify = c.verifyUrl !== undefined ? ` · [verify](${mdHref(c.verifyUrl)})` : "";
+  const verify =
+    c.verifyUrl !== undefined && emitsVerifyUrl(c.verifyMode)
+      ? ` · [verify](${mdHref(c.verifyUrl)})`
+      : "";
   return `- **${c.title}** (${c.kind}) — ${c.issuer}${years}${verify}`;
 }
 

@@ -196,8 +196,10 @@ export type { RegistryFinding, RegistryIssue } from "./registry.js";
 export {
   checkRegistryIntegrity,
   credentialLdEntries,
+  emitsVerifyUrl,
   isPublicEntry,
   registryCheck,
+  VERIFY_MODES,
 } from "./registry.js";
 export type {
   OmissionReason,

@@ -4,17 +4,18 @@
  * Integrity (load, D12 fail class): duplicate ids, dangling cross-refs, locator
  * XOR — the checks the generated Zod cannot express (same precedent as the
  * ledger's post-Zod re-checks). Checks (§18.8, offline/deterministic):
- * `credential-expiry` (warn) and `no-private-in-public-output` (error).
+ * `credential-expiry` (warn), `verify-url-document-host` (warn, D32) and
+ * `no-private-in-public-output` (error).
  *
  * Workspace convention (schema/README.md): the file NAME is the root property —
  * `credentials.yaml` holds the bare list, no root key inside the file.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, geoCheck, load, SchemaValidationError } from "../src/index.js";
-import { registryCheck } from "../src/registry.js";
+import { credentialLdEntries, registryCheck, VERIFY_MODES } from "../src/registry.js";
 
 const IDENTITY =
   "name: Elena Vasquez\nlinks:\n  - label: GitHub\n    url: https://github.com/elena\n";
@@ -365,6 +366,71 @@ describe("registryCheck (§18.8, offline/deterministic)", () => {
       }),
     );
     expect(registryCheck(profile)).toEqual([]);
+  });
+});
+
+describe("D32 (#556): credentials[].verifyMode — the strength of the pointer", () => {
+  const DOCUMENT_CREDENTIAL = `- id: cert-ucv
+  kind: title
+  title: B.Sc. in Physics
+  issuer: Universidad Central de Venezuela
+  verifyUrl: https://drive.google.com/file/d/abc/view
+  visibility: public
+`;
+
+  it("warns when a document host is declared (or defaults to) a direct proof", () => {
+    const profile = load(
+      makeWorkspace({ "identity.yaml": IDENTITY, "credentials.yaml": DOCUMENT_CREDENTIAL }),
+    );
+    const issues = registryCheck(profile);
+    const finding = issues.find((i) => i.code === "check/verify-url-document-host");
+    expect(finding?.severity).toBe("warn");
+    expect(finding?.path).toBe("credentials[0].verifyUrl");
+  });
+
+  it("does not warn once the channel is declared lookup/request", () => {
+    for (const mode of ["lookup", "request"]) {
+      const profile = load(
+        makeWorkspace({
+          "identity.yaml": IDENTITY,
+          "credentials.yaml": `${DOCUMENT_CREDENTIAL.replace(
+            "  visibility: public\n",
+            `  visibility: public\n  verifyMode: ${mode}\n`,
+          )}`,
+        }),
+      );
+      expect(registryCheck(profile).some((i) => i.code === "check/verify-url-document-host")).toBe(
+        false,
+      );
+    }
+  });
+
+  it("keeps the structured-data url for direct and for the absent default only", () => {
+    const base = { title: "T", issuer: "I", verifyUrl: "https://example.com/verify" };
+    const urlOf = (verifyMode?: string): string | undefined =>
+      credentialLdEntries([{ ...base, visibility: "public", verifyMode }])[0]?.url;
+    expect(urlOf(undefined)).toBe(base.verifyUrl);
+    expect(urlOf("direct")).toBe(base.verifyUrl);
+    expect(urlOf("lookup")).toBeUndefined();
+    expect(urlOf("request")).toBeUndefined();
+  });
+
+  it("VERIFY_MODES is not a hand-copy — it matches the schema's enum exactly", () => {
+    const schema = JSON.parse(
+      readFileSync(new URL("../../../schema/profile.schema.json", import.meta.url), "utf8"),
+    ) as { $defs: { credential: { properties: { verifyMode: { enum: string[] } } } } };
+    expect(schema.$defs.credential.properties.verifyMode.enum).toEqual([...VERIFY_MODES]);
+  });
+
+  it("rejects a mode outside the closed enum", () => {
+    const paths = loadFail({
+      "identity.yaml": IDENTITY,
+      "credentials.yaml": `${DOCUMENT_CREDENTIAL.replace(
+        "  visibility: public\n",
+        "  visibility: public\n  verifyMode: portal\n",
+      )}`,
+    });
+    expect(paths.some((p) => p.includes("verifyMode"))).toBe(true);
   });
 });
 

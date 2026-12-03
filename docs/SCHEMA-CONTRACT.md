@@ -46,7 +46,7 @@ and a note naming the checkout; `released` names `v0.5.0`. The earlier artifact 
 | Field | Value |
 |---|---|
 | Schema version | `v2.0` |
-| sha256 | `80a5b06f13f710cf0e520930e43bc65da82b4cd3c7e2921d6eb4b1d4c0378df7` |
+| sha256 | `f1e5df0cc20b2bd61da4bc234431bc3720585e880809072807238eca08730c5b` |
 | Published artifact | none yet — the next release publishes these bytes |
 
 A v1.x workspace still validates against v2.0 unchanged **unless** a public
@@ -60,6 +60,15 @@ runs `pasco migrate` once. That command writes `visibility: public` on every
 `credentials`, `artifacts`, `projects` and `experience` row that lacks the field
 (comments and layout preserved; idempotent). `pasco doctor --contract-delta`
 reports the rows still missing it.
+
+D32 (#556) adds one field to the same unpublished v2.0: `credentials[].verifyMode`
+(`direct` | `lookup` | `request`, absent = `direct`) declares the STRENGTH of the
+`verifyUrl` pointer. It is additive twice over — a workspace that omits it
+validates against v1.16 and emits byte-identical JSON-LD and `[verify]` links,
+and a consumer that ignores the field loses nothing but the distinction between
+a proof and a consultation channel (`lookup`/`request` withhold the structured
+data `url` and the renderer link; `pasco check` still requires the link to
+resolve).
 
 A profile that declares no `achievements[]` validates identically against `v1.16`
 and `v0.3.7`; the block is additive by construction. `pasco log` writes one row
