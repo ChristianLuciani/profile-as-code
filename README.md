@@ -33,7 +33,7 @@ requisito (SPEC §9). Tres on-ramps, cada uno con su diferencia de capacidades a
 | **`pasco init`** local | carpeta mínima y válida en segundos | **no** | **ninguno** |
 | **Traé tu almacenamiento** | el mismo `pasco init`, escrito en la ruta que elijas (disco, nube, otro host git) | igual que `pasco init` | **ninguno** |
 
-El paquete `@profile-as-code/cli` está **publicado en npm** (@profile-as-code/cli@0.5.0 — `npm view`, checked 2026-11-17; esta rama prepara la 0.6.0, que se publica con el tag `v0.6.0`), así que los dos
+El paquete `@profile-as-code/cli` está **publicado en npm**: la `0.6.0` salió con el tag `v0.6.0` (CHANGELOG `2026-11-18`; `npm view @profile-as-code/cli version` → `0.6.0`, checked 2026-12-03) <!-- evidence: registry as_of=427c508 kind=record -->, así que los dos
 caminos sin cuenta funcionan hoy sin acceso a ningún repo. El template repo (on-ramp A) es
 **público** (verificado 2026-11-12: `gh repo view ChristianLuciani/profile-data-template
 --json visibility` → `PUBLIC`, HTTP 200), así que **Use this template** resuelve para cualquiera
@@ -142,15 +142,17 @@ pasco export profile --all --confirm sha256:…   # mismo bucle para exportar el
 Plataformas (enum D16): **49** (34 Postiz + 15 operator extras) · renderers: **9** · skills: **14**.
 <!-- /gen -->
 
-| Fase | Estado |
-|---|---|
-| Prior-art research | ✅ `docs/research/01-prior-art.md` |
-| Spec (decisiones en §5) | ✅ `docs/SPEC.md` (GEO, i18n, profile-data, Substack, **brand flavor D15/§17**) |
-| Investigación SOTA por plataforma | 🚧 `skills/github-readme` + `skills/github-org` + `skills/kofi` + `skills/hotmart`; resto: asistente **SOTA Research**, ver `docs/research/RUN.md` |
-| Schema JSON v2.0 (contrato) | ✅ `schema/profile.schema.json` (person + brand flavor) |
-| Core engine (load · drift · geo · compile) | ✅ `packages/core` (tests, CI) |
-| CLI `pasco` | ✅ init·validate·build·diff·status; check ejecuta reglas offline M6/M7/M8 + `fact-present` (#283) + la advisory `text/same-across-platforms` (#462); `audit --json` ✅ (hallazgos: `dangling-ref` · `contradiction` · `unsourced-claim`, sin score); `entity --json/--jsonld` ✅ (proyección schema.org + bloque JSON-LD paste-ready, #287); gate de egreso D28 ✅ — un flip `private → public` o `--all` pide `--confirm <digest>` una vez (SPEC §7.11, #503/#520); refine 🚧; skills:export ✅; `sync` ✅ — detalle en [`packages/cli/README.md`](packages/cli/README.md) |
-| Renderer GitHub (dogfood) | ✅ `github-readme` + `github-org` (brand) + la familia paste (`kofi` v1.7; `buymeacoffee`/`liberapay`/`gumroad`/`payhip` v1.8; `hotmart` v1.9) |
+Cada fila lleva su propia verificación (sha + el artefacto o comando que la sostiene), no una fecha de tabla compartida: las cifras de runtime se re-derivan con el comando citado en vez de teclearse (regla 8, #535). Lo que el repo no demuestra se lee en el tracker, no acá (#532).
+
+| Fase | Estado | Verificado |
+|---|---|---|
+| Prior-art research | ✅ `docs/research/01-prior-art.md` | `3260614` · archivo presente |
+| Spec (decisiones en §5) | ✅ `docs/SPEC.md` (GEO, i18n, profile-data, Substack, **brand flavor D15/§17**) | `3260614` · `docs/SPEC.md` §5 |
+| Investigación SOTA por plataforma | 🚧 `skills/github-readme` + `skills/github-org` + `skills/kofi` + `skills/hotmart`; resto: asistente **SOTA Research**, ver `docs/research/RUN.md`| `3260614` · `skills/` (parcial por diseño: el resto es el asistente SOTA Research) |
+| Schema JSON v2.0 (contrato) | ✅ `schema/profile.schema.json` (person + brand flavor) | `3260614` · el `$id` del archivo declara v2.0 |
+| Core engine (load · drift · geo · compile) | ✅ `packages/core` (tests, CI) | `3260614` · `pnpm -F @profile-as-code/core test` <!-- evidence: tests as_of=3260614 kind=current --> |
+| CLI `pasco` | ✅ init·validate·build·diff·status; check ejecuta reglas offline M6/M7/M8 + `fact-present` (#283) + la advisory `text/same-across-platforms` (#462); `audit --json` ✅ (hallazgos: `dangling-ref` · `contradiction` · `unsourced-claim`, sin score); `entity --json/--jsonld` ✅ (proyección schema.org + bloque JSON-LD paste-ready, #287); gate de egreso D28 ✅ — un flip `private → public` o `--all` pide `--confirm <digest>` una vez (SPEC §7.11, #503/#520); refine 🚧 (el header `PARTIAL` de `packages/cli/src/commands/refine.ts` es la cita); skills:export ✅; `sync` ✅ — detalle en [`packages/cli/README.md`](packages/cli/README.md)| `3260614` · `pasco --help` y el `ownedBy` de `pasco check --json` <!-- evidence: cli as_of=3260614 kind=current --> |
+| Renderer GitHub (dogfood) | ✅ `github-readme` + `github-org` (brand) + `substack` (#483) + la familia paste (`kofi` v1.7; `buymeacoffee`/`liberapay`/`gumroad`/`payhip` v1.8; `hotmart` v1.9) | `3260614` · `ls packages/renderers/` — esta columna y el bloque `gen:` de arriba dicen lo mismo |
 
 **Brand flavor (M6, D15):** el mismo engine modela identidades de marca — `pasco init
 --flavor brand`, handle matrix (`socialHandles`), `schema.org/Organization` GEO,
