@@ -58,7 +58,7 @@ import { isJsonMode, line, report, section } from "../output.js";
 import type { Pascorc } from "../workspace.js";
 
 export const CHECK_OWNER =
-  "M6: handle-matrix rules (brand, offline) executed; M7 (D17/§18.8): registry checks (credential-expiry, no-private-in-public-output) executed; M8 (§18.6): media-transport rules executed; limits: max-chars/min-chars over existing rows executed (offline); fact-present (#283): the built surface's fact tokens vs the SSOT render executed (offline); text/same-across-platforms (#462, SPEC §21.8): the advisory narrative rule executed (warn-only); link icons (#511): icon coverage of identity.links against the platform registry executed (warn-only); remaining catalog ships with M3/M4 (SPEC §7)";
+  "M6: handle-matrix rules (brand, offline) executed; M7 (D17/§18.8): registry checks (credential-expiry, verify-url-document-host, no-private-in-public-output) executed; M8 (§18.6): media-transport rules executed; limits: max-chars/min-chars over existing rows executed (offline); fact-present (#283): the built surface's fact tokens vs the SSOT render executed (offline); text/same-across-platforms (#462, SPEC §21.8): the advisory narrative rule executed (warn-only); link icons (#511): icon coverage of identity.links against the platform registry executed (warn-only); remaining catalog ships with M3/M4 (SPEC §7)";
 
 /** Handle drift codes the offline handle-matrix execution reports. */
 const HANDLE_CODES = new Set([

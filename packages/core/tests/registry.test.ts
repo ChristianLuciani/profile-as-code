@@ -15,7 +15,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, geoCheck, load, SchemaValidationError } from "../src/index.js";
-import { credentialLdEntries, registryCheck, VERIFY_MODES } from "../src/registry.js";
+import {
+  credentialLdEntries,
+  registryCheck,
+  VERIFY_MODES,
+  type VerifyMode,
+} from "../src/registry.js";
 
 const IDENTITY =
   "name: Elena Vasquez\nlinks:\n  - label: GitHub\n    url: https://github.com/elena\n";
@@ -407,7 +412,7 @@ describe("D32 (#556): credentials[].verifyMode — the strength of the pointer",
 
   it("keeps the structured-data url for direct and for the absent default only", () => {
     const base = { title: "T", issuer: "I", verifyUrl: "https://example.com/verify" };
-    const urlOf = (verifyMode?: string): string | undefined =>
+    const urlOf = (verifyMode?: VerifyMode): string | undefined =>
       credentialLdEntries([{ ...base, visibility: "public", verifyMode }])[0]?.url;
     expect(urlOf(undefined)).toBe(base.verifyUrl);
     expect(urlOf("direct")).toBe(base.verifyUrl);

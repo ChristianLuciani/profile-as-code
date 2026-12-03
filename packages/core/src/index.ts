@@ -192,7 +192,7 @@ export type {
   ReleaseSurface,
 } from "./presence.js";
 export { PresenceError, presenceBoard, releasePlan, selectRelease } from "./presence.js";
-export type { RegistryFinding, RegistryIssue } from "./registry.js";
+export type { RegistryFinding, RegistryIssue, VerifyMode } from "./registry.js";
 export {
   checkRegistryIntegrity,
   credentialLdEntries,

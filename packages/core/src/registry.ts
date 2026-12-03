@@ -44,8 +44,11 @@ export function isPublicEntry(entry: { visibility?: string }): boolean {
  */
 export const VERIFY_MODES = ["direct", "lookup", "request"] as const;
 
+/** The closed set, as a type — so `emitsVerifyUrl` keeps the enum it pins. */
+export type VerifyMode = (typeof VERIFY_MODES)[number];
+
 /** True when the pointer may be rendered as proof (D32; absent = `direct`). */
-export function emitsVerifyUrl(verifyMode?: string): boolean {
+export function emitsVerifyUrl(verifyMode?: VerifyMode): boolean {
   return verifyMode === undefined || verifyMode === "direct";
 }
 
@@ -59,7 +62,7 @@ export function credentialLdEntries(
     title?: string;
     issuer?: string;
     verifyUrl?: string;
-    verifyMode?: string;
+    verifyMode?: VerifyMode;
     issued?: string;
     expires?: string;
     visibility?: string;
@@ -299,7 +302,7 @@ export function registryCheck(
       findings.push({
         code: "check/verify-url-document-host",
         severity: "warn",
-        message: `credential "${credential.title}" (${credential.id}) points verifyUrl at the document host ${documentHost} and declares it as a direct proof — declare \`verifyMode: lookup\`/\`request\` if the link is a channel, or move the file to \`artifacts[]\` (D32, §18.8)`,
+        message: `credential "${credential.title}" (${credential.id}) points verifyUrl at the document host ${documentHost} and is declared (or defaults to) a direct proof — declare \`verifyMode: lookup\`/\`request\` if the link is a channel, or move the file to \`artifacts[]\` (D32, §18.8)`,
         path: `credentials[${index}].verifyUrl`,
       });
     }
