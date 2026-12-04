@@ -1,0 +1,10 @@
+{
+  "$comment": "Entries suppress a state-claim finding for a PATH (or `dir/**` glob) that is out of scope by class. Every entry carries a reason and a removalTrigger: the gate prints W-ALLOWLIST-UNUSED for an entry that suppresses nothing, so this list cannot rot. Reviewed by scripts/state-claims/check.mjs (offline, zero deps); #534.",
+  "entries": [
+    {
+      "path": "docs/TUTORIAL.md",
+      "reason": "Dated record of one measured run: the walkthrough declares itself the record of the 2026-10-31 / 2026-11-01 sessions at pasco 0.3.7 (rule 8 — a dated citation of a past run is correct forever). Its 'What Part 2 found' inventory marks each command with the outcome of THAT run, so the cells are readings of 0.3.7, not claims about today.",
+      "removalTrigger": "when the tutorial is re-measured against the current release: drop the entry and cite the new run (or the `gen:` block that re-derives it) per row."
+    }
+  ]
+}

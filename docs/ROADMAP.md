@@ -137,7 +137,7 @@ vieja. Chico, docs-only; una sesión lo cierra.
 **8 · #175** — el estrato de respuesta externa se publica cuando existan 3 PRs externos
 (bloqueado por naturaleza — el trigger es el mundo, no el repo).
 
-### Ahora — correcciones abiertas (cita del tracker, 2026-11-13)
+### Ahora — correcciones abiertas (cita del tracker, 2026-11-13; criterio en #532)
 
 Esta sección **no describe** el estado de cada issue: lo **cita**. Lo que el roadmap afirma
 de sí mismo es lo que el repo demuestra (archivos, tests, SPEC); la fase de un issue o PR se
@@ -176,7 +176,7 @@ Del análisis de identidad de esta sesión:
 
 | Ítem | Por qué no está acá |
 |---|---|
-| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | **Problema abierto del campo.** W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado, no construido. |
+| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado en `docs/research/01-prior-art.md`, no construido. |
 | **Canales de contacto** (WhatsApp Business, punto de venta, board) | Sin taxonomía consensuada. `identity.email` ya fue un parche en esa grieta (#71). |
 | **La clase `aggregator` como estándar** | El campo la reconoce, ningún estándar la nombró. Seguimiento abierto fuera de este repo. |
 
