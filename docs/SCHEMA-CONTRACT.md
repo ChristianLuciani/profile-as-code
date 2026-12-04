@@ -46,7 +46,7 @@ and a note naming the checkout; `released` names `v0.5.0`. The earlier artifact 
 | Field | Value |
 |---|---|
 | Schema version | `v2.0` |
-| sha256 | `80a5b06f13f710cf0e520930e43bc65da82b4cd3c7e2921d6eb4b1d4c0378df7` |
+| sha256 | `c1df762f1a4159f71fcfa0ce5c8243a3481d712b27528ac9368694d9fc9434d1` |
 | Published artifact | none yet — the next release publishes these bytes |
 
 A v1.x workspace still validates against v2.0 unchanged **unless** a public
@@ -60,6 +60,17 @@ runs `pasco migrate` once. That command writes `visibility: public` on every
 `credentials`, `artifacts`, `projects` and `experience` row that lacks the field
 (comments and layout preserved; idempotent). `pasco doctor --contract-delta`
 reports the rows still missing it.
+
+D32 (#556) adds one field to the same unpublished v2.0: `credentials[].verifyMode`
+(`direct` | `lookup` | `request`, absent = `direct`) declares the STRENGTH of the
+`verifyUrl` pointer. It is additive twice over — a workspace that omits it
+validates against v1.16 and emits byte-identical JSON-LD and `[verify]` links,
+and a consumer that ignores the field loses nothing but the distinction between
+a proof and a consultation channel (`lookup`/`request` withhold the structured
+data `url` and the renderer link; the pointer must still resolve, which is the
+`live-link` requirement of SPEC §18.8 — M3/M4 and unshipped, so no offline check
+reads a `verifyUrl` in any mode today). `verifyMode` without `verifyUrl` is refused
+at `load()`: a strength with no pointer asserts nothing (D12).
 
 A profile that declares no `achievements[]` validates identically against `v1.16`
 and `v0.3.7`; the block is additive by construction. `pasco log` writes one row

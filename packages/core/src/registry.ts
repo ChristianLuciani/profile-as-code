@@ -36,6 +36,23 @@ export function isPublicEntry(entry: { visibility?: string }): boolean {
 }
 
 /**
+ * D32 (#556): `direct` — and the absent default — are the only modes where the
+ * `verifyUrl` pointer may be emitted as the credential's own proof. `lookup`
+ * (a register consulted by name) and `request` (a verification request) name a
+ * channel, so the URL stays in the SSOT (§18.4) and every assertion surface
+ * withholds it rather than publishing a claim of strength it does not have.
+ */
+export const VERIFY_MODES = ["direct", "lookup", "request"] as const;
+
+/** The closed set, as a type — so `emitsVerifyUrl` keeps the enum it pins. */
+export type VerifyMode = (typeof VERIFY_MODES)[number];
+
+/** True when the pointer may be rendered as proof (D32; absent = `direct`). */
+export function emitsVerifyUrl(verifyMode?: VerifyMode): boolean {
+  return verifyMode === undefined || verifyMode === "direct";
+}
+
+/**
  * Canonical JSON-LD mapping (§18.9): public credentials → schema.org
  * `EducationalOccupationalCredential` entries. Single source for every emitter
  * (geoCheck structured data, github-readme JSON-LD) — the shape is the contract.
@@ -45,6 +62,7 @@ export function credentialLdEntries(
     title?: string;
     issuer?: string;
     verifyUrl?: string;
+    verifyMode?: VerifyMode;
     issued?: string;
     expires?: string;
     visibility?: string;
@@ -53,7 +71,7 @@ export function credentialLdEntries(
   return credentials.filter(isPublicEntry).map((c) => ({
     "@type": "EducationalOccupationalCredential" as const,
     ...(c.title ? { name: c.title } : {}),
-    ...(c.verifyUrl !== undefined ? { url: c.verifyUrl } : {}),
+    ...(c.verifyUrl !== undefined && emitsVerifyUrl(c.verifyMode) ? { url: c.verifyUrl } : {}),
     ...(c.issuer ? { awardedBy: { "@type": "Organization" as const, name: c.issuer } } : {}),
     ...(c.issued !== undefined ? { validFrom: c.issued } : {}),
     ...(c.expires !== undefined ? { validThrough: c.expires } : {}),
@@ -205,8 +223,30 @@ export function checkRegistryIntegrity(profile: Profile): RegistryIssue[] {
     ...duplicateIssues("credentials", profile.credentials),
     ...duplicateIssues("artifacts", profile.artifacts),
     ...locatorIssues(profile.artifacts),
+    ...verifyModeIssues(profile.credentials),
     ...refIssues(profile),
   ];
+}
+
+/**
+ * D32 (§18.2): `verifyMode` is the STRENGTH of a pointer, so a strength with no
+ * pointer asserts nothing and is refused rather than ignored — a `lookup` row
+ * without `verifyUrl` is a silently meaningless declaration (D12 fail class,
+ * same post-Zod home as the locator XOR the generated Zod cannot express).
+ */
+function verifyModeIssues(credentials: Profile["credentials"]): RegistryIssue[] {
+  const issues: RegistryIssue[] = [];
+  for (const [index, credential] of (credentials ?? []).entries()) {
+    if (credential.verifyMode !== undefined && credential.verifyUrl === undefined) {
+      issues.push(
+        integrity(
+          `credentials[${index}].verifyMode`,
+          "verifyMode declares the strength of verifyUrl, but the row has no verifyUrl — declare the pointer, or drop verifyMode (D32, §18.2)",
+        ),
+      );
+    }
+  }
+  return issues;
 }
 
 /** Today as YYYY-MM-DD (local machine date — the expiry check is a warn, not a gate). */
@@ -218,11 +258,44 @@ function todayIso(): string {
 }
 
 /**
+ * `check/verify-url-document-host` (D32, §18.8): file/document hosts — the home
+ * of a PDF or a scan, not of a credential's own record. Static and offline,
+ * deliberately WARN: a title hosted on Drive by its own issuer and published on
+ * purpose is a plausible false positive, so the finding names the case and
+ * leaves promoting it to ERROR a measured decision.
+ */
+const DOCUMENT_HOSTS = new Set([
+  "drive.google.com",
+  "docs.google.com",
+  "dropbox.com",
+  "1drv.ms",
+  "onedrive.live.com",
+  "box.com",
+  "icloud.com",
+  "wetransfer.com",
+  "mega.nz",
+]);
+
+function documentHostOf(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  const bare = host.startsWith("www.") ? host.slice(4) : host;
+  return DOCUMENT_HOSTS.has(bare) ? bare : undefined;
+}
+
+/**
  * §18.8 checks — offline (no network, no randomness). Deterministic for a
  * given date: `credential-expiry` is keyed to `options.today` when the caller
  * supplies one (a pinned `--now`), else to the machine's date — time is an
  * INPUT, never a defect, and a caller that pins it gets reproducible bytes.
  * - `check/credential-expired` (warn): `expires` in the past.
+ * - `check/verify-url-document-host` (warn, D32): `verifyUrl` points at a
+ *   document host and declares (or defaults to) `verifyMode: direct`.
  * - `check/private-in-public-output` (error, §18.5): a public-rendered surface
  *   (evidence claims — rendered on public platforms) references a credential or
  *   artifact with visibility `private`/`unlisted`. Renderers emit only public;
@@ -247,6 +320,15 @@ export function registryCheck(
         severity: "warn",
         message: `credential "${credential.title}" (${credential.id}) expired ${credential.expires} — renew or update the workspace`,
         path: `credentials[${index}]`,
+      });
+    }
+    const documentHost = documentHostOf(credential.verifyUrl);
+    if (documentHost !== undefined && emitsVerifyUrl(credential.verifyMode)) {
+      findings.push({
+        code: "check/verify-url-document-host",
+        severity: "warn",
+        message: `credential "${credential.title}" (${credential.id}) points verifyUrl at the document host ${documentHost} and is declared (or defaults to) a direct proof — declare \`verifyMode: lookup\`/\`request\` if the link is a channel, or move the file to \`artifacts[]\` (D32, §18.8)`,
+        path: `credentials[${index}].verifyUrl`,
       });
     }
   }
