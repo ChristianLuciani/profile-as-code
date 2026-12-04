@@ -156,7 +156,7 @@ export const CONTRACT_HISTORY: readonly ContractMinor[] = [
   },
   {
     version: "2.0",
-    fields: ["projects[].visibility", "experience[].visibility"],
+    fields: ["projects[].visibility", "experience[].visibility", "credentials[].verifyMode"],
     notFields: [
       "credentials",
       "artifacts",
@@ -166,8 +166,11 @@ export const CONTRACT_HISTORY: readonly ContractMinor[] = [
       "identity",
       "bios",
       "headlines",
+      "verifyUrl",
+      "url",
+      "check",
     ],
-    buys: "privacy by default (D27) — `pasco migrate` makes existing rows explicit (`visibility: public`) and `pasco doctor --contract-delta` reports the rows still missing the field",
+    buys: "privacy by default (D27) — `pasco migrate` makes existing rows explicit (`visibility: public`) and `pasco doctor --contract-delta` reports the rows still missing the field; the same minor adds `credentials[].verifyMode` (D32) — a pointer's STRENGTH (`direct` | `lookup` | `request`, absent = `direct`, so nothing migrates) and a row that declares it without `verifyUrl` fails `load`",
   },
 ];
 

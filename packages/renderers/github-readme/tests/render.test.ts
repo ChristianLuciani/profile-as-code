@@ -403,6 +403,34 @@ describe("renderer github-readme — evidence registry (v1.4/D17/§18)", () => {
     }
   });
 
+  it("withholds the [verify] link and the JSON-LD url for lookup/request (D32, #556)", () => {
+    for (const mode of ["lookup", "request"]) {
+      const { slice, cleanup } = registrySlice({
+        "identity.yaml": FILES["identity.yaml"],
+        "credentials.yaml": `- id: cert-ucv
+  kind: title
+  title: B.Sc. in Physics
+  issuer: Universidad Central de Venezuela
+  verifyUrl: https://titulos-edusuperior.minedec.gob.ec/consulta
+  verifyMode: ${mode}
+  visibility: public
+`,
+      });
+      try {
+        const out = render(slice);
+        expect(out.text).toContain(
+          "- **B.Sc. in Physics** (title) — Universidad Central de Venezuela",
+        );
+        expect(out.text).not.toContain("[verify]");
+        const json = out.text.split("```json")[1]!.split("```")[0]!;
+        const parsed = JSON.parse(json) as { hasCredential?: { name: string; url?: string }[] };
+        expect(parsed.hasCredential?.[0]?.url).toBeUndefined();
+      } finally {
+        cleanup();
+      }
+    }
+  });
+
   it("adds hasCredential (public credentials) to the inline JSON-LD (§18.9)", () => {
     const { slice, cleanup } = registrySlice(FILES);
     try {
