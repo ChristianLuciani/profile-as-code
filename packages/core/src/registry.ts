@@ -223,8 +223,30 @@ export function checkRegistryIntegrity(profile: Profile): RegistryIssue[] {
     ...duplicateIssues("credentials", profile.credentials),
     ...duplicateIssues("artifacts", profile.artifacts),
     ...locatorIssues(profile.artifacts),
+    ...verifyModeIssues(profile.credentials),
     ...refIssues(profile),
   ];
+}
+
+/**
+ * D32 (§18.2): `verifyMode` is the STRENGTH of a pointer, so a strength with no
+ * pointer asserts nothing and is refused rather than ignored — a `lookup` row
+ * without `verifyUrl` is a silently meaningless declaration (D12 fail class,
+ * same post-Zod home as the locator XOR the generated Zod cannot express).
+ */
+function verifyModeIssues(credentials: Profile["credentials"]): RegistryIssue[] {
+  const issues: RegistryIssue[] = [];
+  for (const [index, credential] of (credentials ?? []).entries()) {
+    if (credential.verifyMode !== undefined && credential.verifyUrl === undefined) {
+      issues.push(
+        integrity(
+          `credentials[${index}].verifyMode`,
+          "verifyMode declares the strength of verifyUrl, but the row has no verifyUrl — declare the pointer, or drop verifyMode (D32, §18.2)",
+        ),
+      );
+    }
+  }
+  return issues;
 }
 
 /** Today as YYYY-MM-DD (local machine date — the expiry check is a warn, not a gate). */
@@ -247,6 +269,9 @@ const DOCUMENT_HOSTS = new Set([
   "docs.google.com",
   "dropbox.com",
   "1drv.ms",
+  "onedrive.live.com",
+  "box.com",
+  "icloud.com",
   "wetransfer.com",
   "mega.nz",
 ]);

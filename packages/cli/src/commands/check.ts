@@ -273,7 +273,7 @@ export function runCheck(args: CheckArgs): number {
     line(`  ${finding.severity}: [${finding.code}] ${finding.message} (${finding.path})`);
   }
   if (registry.length === 0) {
-    line("  credential-expiry / no-private-in-public-output: OK");
+    line("  credential-expiry / verify-url-document-host / no-private-in-public-output: OK");
   } else if (registry.filter((f) => f.severity === "error").length > 0) {
     line(
       `  ${registry.filter((f) => f.severity === "error").length} leak error(s) — FAIL (public output renders only public entries)`,

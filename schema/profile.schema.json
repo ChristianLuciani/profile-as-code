@@ -909,12 +909,12 @@
         },
         "verifyUrl": {
           "$ref": "#/$defs/url",
-          "description": "THE verification pointer (§18.4: SSOT member — feeds badges and structured data verbatim). Its STRENGTH is declared separately in `verifyMode` (D32): this field always names a URL, never how far that URL proves the credential."
+          "description": "THE verification pointer (§18.4: SSOT member). It feeds badges and structured data verbatim **while the row is `direct`** — the absent default; a `lookup`/`request` pointer stays an SSOT member but is not emitted (§18.9, D32). Its STRENGTH is declared separately in `verifyMode`: this field always names a URL, never how far that URL proves the credential."
         },
         "verifyMode": {
           "type": "string",
           "enum": ["direct", "lookup", "request"],
-          "description": "D32 (#556): the STRENGTH of the `verifyUrl` pointer — `direct` (a page that IS the proof: DOI, Credly, the issuer's own record), `lookup` (a public register consulted by name, not the title's own record) or `request` (a verification request to the issuer). Absent = `direct`, so every pre-D32 workspace validates and emits byte-identically. `lookup`/`request` suppress the structured-data `url` (§18.9) and the renderer's `[verify]` link, because emitting either would assert the portal IS the proof. The pointer must still resolve — that is the `live-link` requirement (§18.8, M3/M4) — but no offline check reads a `verifyUrl` today in ANY mode, so withholding it adds no verification and removes none: it only stops the engine from asserting strength it does not have. `pasco check` warns instead when a document host is declared, or defaults to, `direct` (`check/verify-url-document-host`, §18.8)."
+          "description": "D32 (#556): the STRENGTH of the `verifyUrl` pointer — `direct` (a page that IS the proof: DOI, Credly, the issuer's own record), `lookup` (a public register consulted by name, not the title's own record) or `request` (a verification request to the issuer). Absent = `direct`, so every pre-D32 workspace validates and emits byte-identically. `lookup`/`request` suppress the structured-data `url` (§18.9) and the renderer's `[verify]` link, because emitting either would assert the portal IS the proof. The pointer must still resolve — that is the `live-link` requirement (§18.8, M3/M4) — but no offline check reads a `verifyUrl` today in ANY mode, so withholding it adds no verification and removes none: it only stops the engine from asserting strength it does not have. `pasco check` warns instead when a document host is declared, or defaults to, `direct` (`check/verify-url-document-host`, §18.8). A row that declares `verifyMode` with no `verifyUrl` fails `load`: a strength with no pointer asserts nothing (§18.2, D12)."
         },
         "issued": { "$ref": "#/$defs/date" },
         "expires": {

@@ -1061,7 +1061,9 @@ describe("pasco check (offline rules) + pasco skills:export (shipped skills)", (
     const r = run(["check", "github-readme", "--workspace", MINIMAL]);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("evidence registry"); // registry checks execute offline
-    expect(r.stdout).toContain("credential-expiry / no-private-in-public-output: OK");
+    expect(r.stdout).toContain(
+      "credential-expiry / verify-url-document-host / no-private-in-public-output: OK",
+    );
     expect(r.stdout).toContain("gh-bio-max");
     expect(r.stdout).toContain("geo-consistent");
     expect(r.stdout).toContain("platform=all"); // union semantics: all applies to every platform

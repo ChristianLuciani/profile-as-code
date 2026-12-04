@@ -404,7 +404,7 @@ skills:        [ { name, level, keywords[], geoKeywords[], platformWeights{} } ]
 experience:    [ { id?, origin?, role, org, start, end, highlights{lang}, visibility? } ]   # id/origin — D18 §19; visibility — v2.0, D27 (absent = private)
 projects:      [ { id?, origin?, name, status, description{lang}, links, keywords{}, evidence[], artifactRefs[]?, visibility? } ]   # artifactRefs — v1.12, #333; visibility — v2.0, D27 (absent = private)
 publications:  [ { id?, origin?, title, venue, year, kind?, doi, orcidId, artifactRefs[]? } ]   # kind — v1.14, #349
-credentials:   [ { id, kind, title, issuer, credentialId?, verifyUrl, issued, expires?, visibility? } ]   # visibility — v2.0, D27 (absent = private)
+credentials:   [ { id, kind, title, issuer, credentialId?, verifyUrl, verifyMode?, issued, expires?, visibility? } ]   # verifyMode — v2.0, D32 (direct|lookup|request, absent = direct); visibility — v2.0, D27 (absent = private)
 artifacts:     [ { id, kind, title, description{lang}?, locator, checksum?, license?, tags[], visibility? } ]   # visibility — v2.0, D27 (absent = private)
 keywords:      { seo: { platform: [] }, geo: { associations: [], claims: [] } }
 checks:        [ { platform, rule, value, surface? } ]         # declarative; surface = headline|bio|both (#240)

@@ -3,7 +3,7 @@
   "schemaPath": "schema/profile.schema.json",
   "current": {
     "schemaVersion": "2.0",
-    "sha256": "35c131d08804d3af9fa184fdcd4356b25f3e82ae985776e25d6b0848d583b662",
+    "sha256": "c1df762f1a4159f71fcfa0ce5c8243a3481d712b27528ac9368694d9fc9434d1",
     "published": false,
     "artifact": null,
     "note": "The v0.5.0 tag publishes an earlier byte-image of schema v1.16, not these bytes, so there is no tag-pinned URL for this sha256: use the repository checkout at a commit whose schema/profile.schema.json hashes to it. The next release publishes it."

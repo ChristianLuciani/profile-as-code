@@ -420,6 +420,52 @@ describe("D32 (#556): credentials[].verifyMode — the strength of the pointer",
     expect(urlOf("request")).toBeUndefined();
   });
 
+  it("covers the Microsoft/Apple/Box equivalents of the document hosts", () => {
+    for (const host of ["onedrive.live.com", "box.com", "icloud.com"]) {
+      const profile = load(
+        makeWorkspace({
+          "identity.yaml": IDENTITY,
+          "credentials.yaml": DOCUMENT_CREDENTIAL.replace("drive.google.com", host),
+        }),
+      );
+      expect(
+        registryCheck(profile).some((i) => i.code === "check/verify-url-document-host"),
+        host,
+      ).toBe(true);
+    }
+  });
+
+  it("refuses a strength with no pointer (verifyMode without verifyUrl)", () => {
+    const paths = loadFail({
+      "identity.yaml": IDENTITY,
+      "credentials.yaml": `- id: cert-no-url
+  kind: certificate
+  title: No Pointer
+  issuer: Some Issuer
+  verifyMode: lookup
+  visibility: public
+`,
+    });
+    expect(paths.some((p) => p.includes("verifyMode"))).toBe(true);
+  });
+
+  it("accepts the same row once the pointer exists", () => {
+    const profile = load(
+      makeWorkspace({
+        "identity.yaml": IDENTITY,
+        "credentials.yaml": `- id: cert-with-url
+  kind: certificate
+  title: With Pointer
+  issuer: Some Issuer
+  verifyUrl: https://example.com/verify
+  verifyMode: lookup
+  visibility: public
+`,
+      }),
+    );
+    expect(profile.credentials?.[0]?.verifyMode).toBe("lookup");
+  });
+
   it("VERIFY_MODES is not a hand-copy — it matches the schema's enum exactly", () => {
     const schema = JSON.parse(
       readFileSync(new URL("../../../schema/profile.schema.json", import.meta.url), "utf8"),
