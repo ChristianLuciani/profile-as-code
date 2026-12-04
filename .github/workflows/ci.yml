@@ -160,6 +160,24 @@ jobs:
           node scripts/spec-drefs/test.mjs
           node scripts/spec-drefs/check.mjs --check
 
+      # Issue #534 (rule 10): a doc may CITE state, never assert it. `docs/ROADMAP.md`
+      # declared itself "verified, not declared" while repeating tracker state, and
+      # five fresh passes of one PR each found the same class (#532). The rule
+      # existed (STANDARDS §Estado) with nothing enforcing it in this repo.
+      # `--check` gates the four live surfaces (README, ROADMAP, USER-GUIDE,
+      # TUTORIAL); the same script REPORTS the rest — a gate that fails CI for prose
+      # it did not clean pushes people to delete the figure instead of citing it.
+      # Dated records are out of scope by class (`CHANGELOG.md`, `docs/research/**`,
+      # `docs/build/**`) and `scripts/state-claims/allowlist.json` carries a reason +
+      # removal trigger for anything else (an entry that suppresses nothing WARNS).
+      # An unclosed `gen:` block FAILS closed: it would silence every claim after it.
+      # The self-test first plants each defect the gate claims to refuse. Zero deps,
+      # so it runs before `pnpm install`.
+      - name: State claims are cited, not asserted (#534)
+        run: |
+          node scripts/state-claims/test.mjs
+          node scripts/state-claims/check.mjs --check
+
       # Issue #201 / #277: the project page gate no longer runs here. The page now
       # links to documentation pages that are PROJECTED, not committed — so the
       # gate needs `site/docs/` to exist, which needs the workspace dependencies
