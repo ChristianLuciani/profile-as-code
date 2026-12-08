@@ -381,7 +381,11 @@ renderer, and a view living outside this repo such as the CV) resolves
 `identity.links[].platform` → this block. `pnpm gen:platforms` projects it as
 `PLATFORM_ICONS`, and the badge surfaces read that projection instead of keeping a table of
 their own. (`github-org` still keeps a curated table of its own — #511 reported that
-gap and did not migrate it; moving it needs sourced data for eleven more enum slugs.)
+gap and did not migrate it, and the reason is no longer missing data: every member row
+carries an icon except the five whose mark no accessible source ships — `hotmart`,
+`moltbook`, `nostr`, `skool`, `whop`, the set the coverage test pins (#575) — while four
+of that table's values disagree with the registry's sourced ones, so migrating it changes
+rendered bytes, which is #428's byte-parity question.)
 A link platform with no icon is a `check/link-platform-icon` **warn** in
 `pasco check`: the link still renders as text, so the gap is reported and never fatal. The
 `identity` family above is that key space — an identity profile on another site with no

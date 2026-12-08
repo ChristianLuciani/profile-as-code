@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { linkIconFindings, load, PLATFORM_ICONS } from "../src/index.js";
+import { linkIconFindings, load, PLATFORM_ICONS, PLATFORMS } from "../src/index.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -89,5 +89,33 @@ describe("linkIconFindings(profile) — icon coverage (#511)", () => {
 
   it("ignores a link with no platform (a URL-only row is not a badge subject)", () => {
     expect(linkIconFindings(withLinks([{ url: "https://example.com/cv" }]))).toEqual([]);
+  });
+});
+
+describe("icon coverage of the member rows (#575)", () => {
+  /**
+   * The member rows whose badge draws NO mark because no accessible source
+   * carries one: Simple Icons never shipped them (checked 5.0.0 through
+   * 16.40.0) and their brand pages are not machine-readable. RECORDED, not
+   * silent — the assertion below pins this exact set, so a member row that
+   * arrives without an icon fails instead of joining a growing gap.
+   */
+  const NO_SOURCED_MARK: readonly string[] = ["hotmart", "moltbook", "nostr", "skool", "whop"];
+
+  it("covers every member row except the rows recorded as having no source", () => {
+    const uncovered = PLATFORMS.filter((platform) => PLATFORM_ICONS[platform] === undefined);
+    expect([...uncovered].sort()).toEqual([...NO_SOURCED_MARK].sort());
+  });
+
+  it("stays quiet for the channel the engine actually renders (github-org)", () => {
+    // The dogfood's honest declaration: `github-org` is the member whose body
+    // this engine renders, so THIS is the name that must not warn (#575).
+    const profile = withLinks([{ platform: "github-org", url: "https://github.com/acme" }]);
+    expect(linkIconFindings(profile)).toEqual([]);
+    expect(PLATFORM_ICONS["github-org"]).toEqual({
+      slug: "github",
+      color: "181717",
+      label: "GitHub",
+    });
   });
 });
