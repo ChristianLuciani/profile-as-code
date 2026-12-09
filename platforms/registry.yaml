@@ -125,7 +125,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [patreon.com]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: patreon, color: "000000", label: Patreon }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=Patreon, hex=000000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   kofi:
     status: member
     kind: profile
@@ -139,7 +144,14 @@ platforms:
     handle_hosts: [ko-fi.com]
     renderer: true
     fixture: minimal-kofi
-    sources: ["SPEC §6 (D16)", "issue #130"]
+    icon: { slug: kofi, color: "FF6433", label: Kofi }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "issue #130",
+        "[WEB] simple-icons data (title=Ko-fi, hex=FF6433, data/simple-icons.json), fetched 2026-12-08",
+        "[MI] label Kofi: `label` is ONE badge token (§6 contract) and the mark's own spelling carries a `-`, which shields reads as the path separator",
+      ]
   buymeacoffee:
     status: member
     kind: profile
@@ -153,7 +165,14 @@ platforms:
     handle_hosts: [buymeacoffee.com]
     renderer: true
     fixture: minimal-creator-monetization
-    sources: ["SPEC §6 (D16)", "issue #133"]
+    icon: { slug: buymeacoffee, color: "FFDD00", label: BuyMeACoffee }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "issue #133",
+        "[WEB] simple-icons data (title=Buy Me A Coffee, hex=FFDD00, data/simple-icons.json), fetched 2026-12-08",
+        "[MI] label BuyMeACoffee: `label` is ONE badge token (§6 contract) — the brand's own spelling carries spaces, which segment the shields path",
+      ]
   liberapay:
     status: member
     kind: profile
@@ -167,7 +186,14 @@ platforms:
     handle_hosts: [liberapay.com]
     renderer: true
     fixture: minimal-creator-monetization
-    sources: ["SPEC §6 (D16)", "issue #133", "[WEB] liberapay.com FAQ, fetched 2026-10-05"]
+    icon: { slug: liberapay, color: "F6C915", label: Liberapay }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "issue #133",
+        "[WEB] liberapay.com FAQ, fetched 2026-10-05",
+        "[WEB] simple-icons data (title=Liberapay, hex=F6C915, data/simple-icons.json), fetched 2026-12-08",
+      ]
   gumroad:
     status: member
     kind: profile
@@ -181,7 +207,14 @@ platforms:
     handle_hosts: [gumroad.com]
     renderer: true
     fixture: minimal-creator-monetization
-    sources: ["SPEC §6 (D16)", "issue #133", "[WEB] gumroad.com, fetched 2026-10-05"]
+    icon: { slug: gumroad, color: "FF90E8", label: Gumroad }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "issue #133",
+        "[WEB] gumroad.com, fetched 2026-10-05",
+        "[WEB] simple-icons data (title=Gumroad, hex=FF90E8, data/simple-icons.json), fetched 2026-12-08",
+      ]
   payhip:
     status: member
     kind: profile
@@ -195,7 +228,13 @@ platforms:
     handle_hosts: [payhip.com]
     renderer: true
     fixture: minimal-creator-monetization
-    sources: ["SPEC §6 (D16)", "issue #133"]
+    icon: { slug: payhip, color: "5C6AC4", label: Payhip }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "issue #133",
+        "[WEB] simple-icons data (title=Payhip, hex=5C6AC4, data/simple-icons.json), fetched 2026-12-08",
+      ]
   # Apex-only: `space.hotmart.com` DNS-resolves but apex-redirects (probed
   # 2026-10-05) — not a verified profile surface, so `subdomain_hosts` stays
   # empty until the skill research sources the Space URL shape (issue #137).
@@ -261,8 +300,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: []
     renderer: false
+    icon: { slug: upwork, color: "6FDA44", label: Upwork }
     note: "v1, retroactive"
-    sources: ["SPEC §6 (D16), issue #138"]
+    sources:
+      [
+        "SPEC §6 (D16), issue #138",
+        "[WEB] simple-icons data (title=Upwork, hex=6FDA44, data/simple-icons.json), fetched 2026-12-08",
+      ]
 
   # ── un-bucketed (no declared family) ─────────────────────────────────────
   github-readme:
@@ -346,7 +390,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [github.com]
     renderer: true
-    sources: ["SPEC §6 (D16)", "SPEC §17 (brand)"]
+    icon: { slug: github, color: "181717", label: GitHub }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "SPEC §17 (brand)",
+        "[WEB] simple-icons data (title=GitHub, hex=181717, data/simple-icons.json), fetched 2026-12-08",
+      ]
   bluesky:
     status: member
     kind: profile
@@ -357,7 +407,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [bsky.app, bluesky.social]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: bluesky, color: "1185FE", label: Bluesky }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=Bluesky, hex=1185FE, data/simple-icons.json), fetched 2026-12-08",
+      ]
   instagram:
     status: member
     kind: profile
@@ -368,7 +423,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [instagram.com]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: instagram, color: "FF0069", label: Instagram }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=Instagram, hex=FF0069, data/simple-icons.json), fetched 2026-12-08",
+      ]
   tiktok:
     status: member
     kind: profile
@@ -379,7 +439,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [tiktok.com]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: tiktok, color: "000000", label: TikTok }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=TikTok, hex=000000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   youtube:
     status: member
     kind: profile
@@ -390,7 +455,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [youtube.com]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: youtube, color: "FF0000", label: YouTube }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=YouTube, hex=FF0000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   spotify:
     status: member
     kind: profile
@@ -401,7 +471,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [open.spotify.com, spotify.com]
     renderer: false
-    sources: ["SPEC §6 (D16)", "SPEC §17 (brand, v1.1)"]
+    icon: { slug: spotify, color: "1ED760", label: Spotify }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "SPEC §17 (brand, v1.1)",
+        "[WEB] simple-icons data (title=Spotify, hex=1ED760, data/simple-icons.json), fetched 2026-12-08",
+      ]
   reddit:
     status: member
     kind: profile
@@ -412,7 +488,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [reddit.com]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: reddit, color: "FF4500", label: Reddit }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=Reddit, hex=FF4500, data/simple-icons.json), fetched 2026-12-08",
+      ]
   mastodon:
     status: member
     kind: profile
@@ -423,7 +504,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [mastodon.social]
     renderer: false
-    sources: ["SPEC §6 (D16)"]
+    icon: { slug: mastodon, color: "6364FF", label: Mastodon }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "[WEB] simple-icons data (title=Mastodon, hex=6364FF, data/simple-icons.json), fetched 2026-12-08",
+      ]
   soundcloud:
     status: member
     kind: profile
@@ -434,7 +520,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [soundcloud.com]
     renderer: false
-    sources: ["SPEC §6 (D16)", "SPEC §17 (brand, v1.1)"]
+    icon: { slug: soundcloud, color: "FF5500", label: SoundCloud }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "SPEC §17 (brand, v1.1)",
+        "[WEB] simple-icons data (title=SoundCloud, hex=FF5500, data/simple-icons.json), fetched 2026-12-08",
+      ]
   facebook:
     status: member
     kind: profile
@@ -446,7 +538,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [facebook.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: facebook, color: "0866FF", label: Facebook }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Facebook, hex=0866FF, data/simple-icons.json), fetched 2026-12-08",
+      ]
   linkedin-page:
     status: member
     kind: profile
@@ -458,7 +555,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [linkedin.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: linkedin, color: "0A66C2", label: LinkedIn }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[MI] the `linkedin` mark and its carried hex: Simple Icons ships no LinkedIn entry, so this badge draws no logo (same value and consequence as the `linkedin` row, #511)",
+      ]
   instagram-standalone:
     status: member
     kind: profile
@@ -470,7 +572,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [instagram.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: instagram, color: "FF0069", label: Instagram }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Instagram, hex=FF0069, data/simple-icons.json), fetched 2026-12-08",
+        "[MI] the `instagram` mark: the two rows are one brand (the #563 decision-1 precedent), so the badge is the same",
+      ]
   warpcast:
     status: member
     kind: profile
@@ -482,7 +590,13 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [warpcast.com, farcaster.xyz]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: farcaster, color: "855DCD", label: Warpcast }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Farcaster, hex=855DCD, data/simple-icons.json), fetched 2026-12-08",
+        "[MI] the `farcaster` mark: Warpcast is a Farcaster client and this row's hosts include farcaster.xyz",
+      ]
   lemmy:
     status: member
     kind: profile
@@ -494,7 +608,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: []
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: lemmy, color: "000000", label: Lemmy }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Lemmy, hex=000000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   discord:
     status: member
     kind: profile
@@ -506,7 +625,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [discord.com, discord.gg]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: discord, color: "5865F2", label: Discord }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Discord, hex=5865F2, data/simple-icons.json), fetched 2026-12-08",
+      ]
   slack:
     status: member
     kind: profile
@@ -518,7 +642,13 @@ platforms:
     subdomain_hosts: [slack.com]
     handle_hosts: [slack.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: slack, color: "4A154B", label: Slack }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons 15.0.0 data (title=Slack, hex=4A154B, _data/simple-icons.json), fetched 2026-12-08 — 16.40.0 no longer ships the entry",
+        "[MI] hex and slug from the release that still carried the entry (simple-icons 15.x; 16.40.0 ships none), so shields draws this badge with no logo",
+      ]
   skool:
     status: member
     kind: profile
@@ -542,7 +672,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [pinterest.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: pinterest, color: "BD081C", label: Pinterest }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Pinterest, hex=BD081C, data/simple-icons.json), fetched 2026-12-08",
+      ]
   dribbble:
     status: member
     kind: profile
@@ -554,7 +689,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [dribbble.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: dribbble, color: "EA4C89", label: Dribbble }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Dribbble, hex=EA4C89, data/simple-icons.json), fetched 2026-12-08",
+      ]
   medium:
     status: member
     kind: profile
@@ -566,7 +706,12 @@ platforms:
     subdomain_hosts: [medium.com]
     handle_hosts: [medium.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: medium, color: "000000", label: Medium }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Medium, hex=000000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   devto:
     status: member
     kind: profile
@@ -578,7 +723,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [dev.to]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: devdotto, color: "0A0A0A", label: dev.to }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=dev.to, hex=0A0A0A, data/simple-icons.json), fetched 2026-12-08",
+      ]
   hashnode:
     status: member
     kind: profile
@@ -590,7 +740,12 @@ platforms:
     subdomain_hosts: [hashnode.dev]
     handle_hosts: [hashnode.dev]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: hashnode, color: "2962FF", label: Hashnode }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Hashnode, hex=2962FF, data/simple-icons.json), fetched 2026-12-08",
+      ]
   wordpress:
     status: member
     kind: profile
@@ -602,7 +757,12 @@ platforms:
     subdomain_hosts: [wordpress.com]
     handle_hosts: [wordpress.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: wordpress, color: "21759B", label: WordPress }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=WordPress, hex=21759B, data/simple-icons.json), fetched 2026-12-08",
+      ]
   gmb:
     status: member
     kind: profile
@@ -614,7 +774,14 @@ platforms:
     subdomain_hosts: []
     handle_hosts: []
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: google, color: "4285F4", label: GoogleBusiness }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons 11.0.0 data (title=Google My Business, hex=4285F4, _data/simple-icons.json), fetched 2026-12-08 — later releases no longer ship the entry",
+        "[WEB] simple-icons data (title=Google, hex=4285F4, data/simple-icons.json), fetched 2026-12-08",
+        "[MI] the parent `google` mark: simple-icons stopped shipping this product (last as title=Google My Business, hex=4285F4, in 11.0.0), so the badge draws Google's G",
+      ]
   listmonk:
     status: member
     kind: profile
@@ -626,7 +793,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: []
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: listmonk, color: "0055D4", label: listmonk }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=listmonk, hex=0055D4, data/simple-icons.json), fetched 2026-12-08",
+      ]
   twitch:
     status: member
     kind: profile
@@ -638,7 +810,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [twitch.tv]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: twitch, color: "9146FF", label: Twitch }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Twitch, hex=9146FF, data/simple-icons.json), fetched 2026-12-08",
+      ]
   threads:
     status: member
     kind: profile
@@ -650,7 +827,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [threads.net, threads.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: threads, color: "000000", label: Threads }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Threads, hex=000000, data/simple-icons.json), fetched 2026-12-08",
+      ]
   telegram:
     status: member
     kind: profile
@@ -662,7 +844,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [t.me, telegram.org]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: telegram, color: "26A5E4", label: Telegram }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Telegram, hex=26A5E4, data/simple-icons.json), fetched 2026-12-08",
+      ]
   nostr:
     status: member
     kind: profile
@@ -686,7 +873,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [vk.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: vk, color: "0077FF", label: VK }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=VK, hex=0077FF, data/simple-icons.json), fetched 2026-12-08",
+      ]
   kick:
     status: member
     kind: profile
@@ -698,7 +890,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [kick.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: kick, color: "53FC19", label: Kick }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Kick, hex=53FC19, data/simple-icons.json), fetched 2026-12-08",
+      ]
   moltbook:
     status: member
     kind: profile
@@ -721,7 +918,13 @@ platforms:
     subdomain_hosts: [ghost.io]
     handle_hosts: []
     renderer: false
-    sources: ["SPEC §6 (D16)", "SPEC §17 (brand, v1.1)"]
+    icon: { slug: ghost, color: "15171A", label: Ghost }
+    sources:
+      [
+        "SPEC §6 (D16)",
+        "SPEC §17 (brand, v1.1)",
+        "[WEB] simple-icons data (title=Ghost, hex=15171A, data/simple-icons.json), fetched 2026-12-08",
+      ]
   mewe:
     status: member
     kind: profile
@@ -733,7 +936,12 @@ platforms:
     subdomain_hosts: []
     handle_hosts: [mewe.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: mewe, color: "17377F", label: MeWe }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=MeWe, hex=17377F, data/simple-icons.json), fetched 2026-12-08",
+      ]
   tumblr:
     status: member
     kind: profile
@@ -745,7 +953,12 @@ platforms:
     subdomain_hosts: [tumblr.com]
     handle_hosts: [tumblr.com]
     renderer: false
-    sources: ["[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02"]
+    icon: { slug: tumblr, color: "36465D", label: Tumblr }
+    sources:
+      [
+        "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
+        "[WEB] simple-icons data (title=Tumblr, hex=36465D, data/simple-icons.json), fetched 2026-12-08",
+      ]
 
   # ── backlog (status: backlog — NOT enum entries; official eligibility page
   #    before any claim, #138). Promoted to member only by the #133 chain.
