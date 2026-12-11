@@ -74,6 +74,26 @@ Core principles (SPEC §5 decisions, abbreviated):
   encode official character constraints, ranking algorithms, and SEO/GEO nuances, ready to
   export into agent harnesses via `pasco skills:export`.
 
+### What this costs you
+
+Every model above trades something for something. This is that trade in plain terms — the price
+is part of the design, not a defect list, and each row names the decision that sets it:
+
+| You get | You pay | Decided in |
+|---|---|---|
+| **One source, many surfaces** — you edit YAML once and every platform text derives from it | You cannot hand-tune a surface, and a platform's shorter cap wins over your prose (it is enforced while you write, §6) | D11 · D22 · §6 |
+| **The schema fails before the world does** | A typo blocks `build`, not only `validate`; a closed vocabulary has no `other`, so an uncommon value means fitting the known set or waiting for a release; and some violations still do not say how to fix themselves (#569) | D12 · `schema/` |
+| **Nothing publishes by omission** | Every `visibility`-bearing row starts `private`; you decide per row, and the first `private → public` flip is refused once with a digest you must supply again | D27 · D28 |
+| **Offline and deterministic** — same input, same bytes, no account | The engine never verifies what it cannot see: no link liveness, no mailbox deliverability, no "did the platform actually publish it?" — that is your step 6 | D19 |
+| **No cross-identity drift** | One identity per workspace: a second identity — or a second legal entity — is a second workspace, and facts are not shared between them | D14 · SPEC §17.2 |
+| **The engine never owns your data** | You run the commands. On-ramps B and C have no automation: nothing validates on a change and nothing versions it for you | D14 · §0 |
+
+**Not in the contract yet, so not in your workspace:** a company's outward-facing role mailboxes
+(`legal@`, `billing@`, `support@`) have a single field — `identity.email` — so that map currently
+lives outside the workspace. The reasoning, the options and the price of modelling it are in the
+[contact-points decision record](contact-points.md) (a proposal, not ratified); the tracker, not this
+guide, owns its status.
+
 ## 0.5 The full cycle of one change
 
 Every change walks seven steps, and the sections below grew up around them rather
