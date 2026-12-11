@@ -177,7 +177,8 @@ Del análisis de identidad de esta sesión:
 | Ítem | Por qué no está acá |
 |---|---|
 | **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | **Problema abierto del campo.** W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado, no construido. |
-| **Canales de contacto** (WhatsApp Business, punto de venta, board) | Sin taxonomía consensuada. `identity.email` ya fue un parche en esa grieta (#71). |
+| **Canales de contacto** (WhatsApp Business, punto de venta, board) | **Sigue fuera para superficies**: sin taxonomía consensuada, y `#563` es quien la construye. Los **buzones de rol** —la otra mitad de la grieta— ya tienen decisión tomada y su registro del por qué y del precio: [`contact-points.md`](contact-points.md) (`#591`). `identity.email` fue el parche en esa grieta (#71). |
+| **Multi-entidad en un buzón** (`{type, area}`: `legal-ec@` + `legal-es@`) | Fuera de v1 **por diseño**: sirve a una compañía multi-mercado, no a la simple que el slice atiende. Forma barata de diferirlo: un campo opcional `area` en la fila, **no** un flavor nuevo (D15/#481/D33 ya zanjaron que el flavor no es la frontera de lo declarable). Reapertura: el primer workspace que declare dos entidades jurídicas en un mismo mercado — ver [`contact-points.md`](contact-points.md) §6 (`#591`). |
 | **La clase `aggregator` como estándar** | El campo la reconoce, ningún estándar la nombró. Seguimiento abierto fuera de este repo. |
 
 Se agregan al roadmap **cuando el campo consensúe** — no antes. Construirlos hoy sería
