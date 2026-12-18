@@ -196,9 +196,7 @@ export function commandSetViolations(root) {
       continue;
     }
     const tokens = surfaceTokens(text, surface.kind);
-    const missing = shipped.filter(
-      (display) => !tokens.some((token) => documents(token, display)),
-    );
+    const missing = shipped.filter((display) => !tokens.some((token) => documents(token, display)));
     if (missing.length > 0) {
       violations.push(
         `${RULE}: ${surface.file} command set is missing shipped CLI commands: ` +
