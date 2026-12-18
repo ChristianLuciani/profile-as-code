@@ -95,7 +95,7 @@ Each layer is a promise the company leans on, so the boundary is stated explicit
 |---|---|---|
 | Schema | `type` ∈ enum · `email` matches the v1.5 pattern · `visibility` ∈ enum · `identity` is `.strict()` | **fails `validate`** (D12: facts warn, the contract fails) |
 | Core | one row per `type` | **fails `validate`** (JSON Schema cannot express it) |
-| Drift | the address host must be a host the company declares as its own (`billing@gmail.com` on a brand that says `acme.example`) | **WARN** — same class as `drift/handle-host-mismatch`, and offline. *Which* declaration defines "its own" (the `role: identity` link's host, `identity.email`'s domain, a declared list) is an implementation decision, not settled here |
+| Drift | the address host must be a host the company declares as its own (`billing@gmail.com` on a brand that says `acme.example`) | **WARN** from the drift layer (D12: facts warn, the contract fails), computed offline with the *same host comparison* the handle matrix already does (`drift/handle-host-mismatch`, `drift.ts:208`) — not the same `audit` class: `audit` files that code under `contradiction`, a FAIL class. *Which* declaration defines "its own" (the `role: identity` link's host, `identity.email`'s domain, a declared list) is an implementation decision, not settled here |
 
 **What is emitted (the JSON-LD half).** `email` keeps carrying the canonical address; each `public`
 row also becomes a `ContactPoint` node whose `contactType` comes from a fixed map in code (`billing` →
@@ -122,7 +122,7 @@ these are friction *by design*, and one is a real limitation.
 | 3 | **One explicit decision per row.** `visibility` is required, so declaring `billing@` is not enough — you must say whether the world sees it | Publication by omission is the leak D27 closed. A role mailbox published by default is phishing surface |
 | 4 | **One address per type.** A group with two legal entities cannot express `legal-ec@` + `legal-es@` in one workspace | See §6: the answer is a workspace per entity, not a field. Named here so nobody discovers it as a surprise |
 | 5 | **No brand voice.** The rendered label is the engine's ("Email (billing)"), not the company's copy | Consistent render, zero per-workspace phrasing. Prose belongs to a surface skill, not to a fact |
-| 6 | **A limitation, not friction:** the engine never verifies that the mailbox works | The honest trade for offline determinism (D19). The alternative is a network dependency and a promise the engine cannot keep |
+| 6 | **A limitation, not friction:** the engine never verifies that the mailbox works | The honest trade for an offline, deterministic engine (SPEC §7 — commands are offline and deterministic; D19 is the assets bundle, not this rule). The alternative is a network dependency and a promise the engine cannot keep |
 
 Why this rigidity is cheap *in this case*: **a role mailbox outlives the person behind it.** `legal@`
 does not change when the team changes; the human does. A stable field fits a stable fact. The same

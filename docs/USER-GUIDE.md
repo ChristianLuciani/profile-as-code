@@ -81,10 +81,10 @@ is part of the design, not a defect list, and each row names the decision that s
 
 | You get | You pay | Decided in |
 |---|---|---|
-| **One source, many surfaces** — you edit YAML once and every platform text derives from it | You cannot hand-tune a surface, and a platform's shorter cap wins over your prose (it is enforced while you write, §6) | D11 · D22 · §6 |
+| **One source, many surfaces** — you edit YAML once and every platform text derives from it | You cannot hand-tune a surface, and a platform's shorter cap wins over your prose (it is enforced while you write, §6) | D25 · D22 · §6 |
 | **The schema fails before the world does** | A typo blocks `build`, not only `validate`; a closed vocabulary has no `other`, so an uncommon value means fitting the known set or waiting for a release; and some violations still do not say how to fix themselves (#569) | D12 · `schema/` |
 | **Nothing publishes by omission** | Every `visibility`-bearing row starts `private`; you decide per row, and the first `private → public` flip is refused once with a digest you must supply again | D27 · D28 |
-| **Offline and deterministic** — same input, same bytes, no account | The engine never verifies what it cannot see: no link liveness, no address deliverability, no "did the platform actually publish it?" — that is your step 6 | D19 |
+| **Offline and deterministic** — same input, same bytes, no account | The engine never verifies what it cannot see: no link liveness, no address deliverability, no "did the platform actually publish it?" — that is your step 6 | SPEC §7 |
 | **No cross-identity drift** | One identity per workspace: a second identity — or a second legal entity — is a second workspace, and facts are not shared between them | D14 · SPEC §17.2 |
 | **The engine never owns your data** | You run the commands. On-ramps B and C have no automation: nothing validates on a change and nothing versions it for you | D14 · SPEC §9 |
 
