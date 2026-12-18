@@ -159,7 +159,8 @@ test("fail-missing-all", () => {
       const violations = commandSetViolations(root);
       assert(violations.length === 3, `expected 3 violations, got ${violations.length}`);
       for (const file of ["site/index.html", "README.md", "docs/USER-GUIDE.md"]) {
-        assert(violations.some((v) => v.includes(file)), `${file} was not named`);
+        const named = violations.some((violation) => violation.includes(file));
+        assert(named, `${file} was not named`);
       }
     },
   );
@@ -233,7 +234,7 @@ test("pass-exempt", () => {
 test("pass-no-cli", () => {
   withFixture({ commands: [], page: ["audit"], readme: [], guide: [], cli: false }, (root) => {
     const violations = commandSetViolations(root);
-    assert(violations.length === 0, `a workspace without packages/cli must skip`);
+    assert(violations.length === 0, "a workspace without packages/cli must skip");
     const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
     assert(run.status === 0, `CLI exited ${run.status}, expected 0`);
     assert(`${run.stdout}`.includes("command-set: SKIP"), "no SKIP summary");

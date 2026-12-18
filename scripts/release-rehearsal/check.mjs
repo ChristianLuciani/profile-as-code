@@ -51,14 +51,7 @@ import { createHash } from "node:crypto";
  *
  * Usage:  node scripts/release-rehearsal/check.mjs [--root DIR] [--help]
  */
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
