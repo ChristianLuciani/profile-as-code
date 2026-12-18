@@ -56,7 +56,7 @@
     "chokidar": "^6.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "json-schema-to-zod": "^2.6.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
