@@ -39,6 +39,11 @@
  *        enters it when it starts stating the version and leaves it when the
  *        claim leaves the surface.
  *
+ * R2 reads FENCED content too, on purpose: a version inside a code block is
+ * still a version a reader executes or copies. The README's tree diagram is a
+ * fence and its comment is exactly where the claim went stale (#594), so a rule
+ * that skipped fences would have missed the defect it was written for.
+ *
  * Out of scope BY CLASS (AGENTS rule 8): `CHANGELOG.md`, `docs/research/` and
  * `docs/build/` are dated records — history is not rewritten, so a version
  * there is evidence, not a live pointer. Inside the corpus, a document whose
@@ -56,13 +61,16 @@
  *   E-DOC-CLAIM-STALE  docs/example.md:12  claims @profile-as-code/cli@0.4.0, packages/cli/package.json says 0.6.0
  *
  * Usage:
- *   node scripts/doc-claims/check.mjs [--root <dir>] [--registry <file>]
+ *   node scripts/doc-claims/check.mjs [--root <dir>] [--registry <file>] [--walk]
  *
- * `--root` WALKS that tree instead of reading the git index: a fixture tree is
- * untracked until the commit that lands it, and an index read there would verify
- * NOTHING and pass in void (the ghost fixture `scripts/agnostic-check/test.mjs`
- * guards against). The self-test runs the no-`--root` path against this
- * repository as well, so both enumerations are exercised.
+ * The enumeration is the git index by default (the census is a function of the
+ * commit, `scripts/link-check` #442); `--walk` forces the filesystem walk, and
+ * the walk is also the ONLY fallback when there is no index to read. A fixture
+ * tree is untracked until the commit that lands it, so an index read there would
+ * verify NOTHING and pass in void (the ghost fixture `scripts/agnostic-check/test.mjs`
+ * guards against) — the self-test therefore passes `--walk` for the fixtures, and
+ * also runs one tree WITHOUT it, from a copy outside the repository, to exercise
+ * the fallback a review caught skipping the class filter (PR #595 F2).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -227,16 +235,31 @@ function manifestVersions(root) {
   return versions;
 }
 
-/** Every Markdown file the git index carries: the census is a function of the commit. */
+/**
+ * Every Markdown file the git index carries: the census is a function of the
+ * commit, not of the machine (the `scripts/link-check` reasoning, #442).
+ *
+ * `null` means there is no index to read — not a checkout, or no `git` on this
+ * machine — and the walk is then the only enumeration available. Every OTHER
+ * failure is an explicit `E-GATE`: an enumeration that quietly returned an
+ * empty list would pass in void, which is the one thing this file promises
+ * never to do.
+ */
 function trackedMarkdown(root) {
   try {
     const out = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.md"], {
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
     return out.split("\0").filter(Boolean);
-  } catch {
-    return null;
+  } catch (error) {
+    const stderr = typeof error.stderr === "string" ? error.stderr : "";
+    if (error.code === "ENOENT" || /not a git repository|not a git dir/i.test(stderr)) {
+      return null;
+    }
+    throw new GateError(
+      `${RULES.gate}: cannot enumerate ${root} through the git index: ${error.message.trim()}`,
+    );
   }
 }
 
@@ -271,11 +294,17 @@ function walkMarkdown(dir, root, acc = []) {
 const inScope = (rel) => SCOPE.some((pattern) => pattern.test(rel));
 const isDatedRecord = (rel) => DATED_RECORD.some((pattern) => pattern.test(rel));
 
-/** The corpus: in scope, and not a dated record by class. */
+/**
+ * The corpus: in scope, and not a dated record by class. BOTH enumerations run
+ * the SAME filter — a fallback that skipped it turned `CHANGELOG.md` and the
+ * dated records back into live documents (80 documents instead of 73, PR #595
+ * review F2), so the shape that allowed it is gone: the enumeration only picks
+ * files, one predicate classifies them.
+ */
 function corpus(root, walk) {
-  const found = walk ? walkMarkdown(root, root) : trackedMarkdown(root);
-  if (found === null) return walkMarkdown(root, root).filter(inScope).sort();
-  return found.filter((rel) => inScope(rel) && !isDatedRecord(rel)).sort();
+  const enumerated = walk ? null : trackedMarkdown(root);
+  const files = enumerated ?? walkMarkdown(root, root);
+  return files.filter((rel) => inScope(rel) && !isDatedRecord(rel)).sort();
 }
 
 function readDocument(root, rel) {
@@ -319,7 +348,7 @@ function inspect({ rel, text, versions, cliVersion, canonical, record, findings 
           code: RULES.stale,
           file: rel,
           line: index + 1,
-          message: `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim or move it to a dated record`,
+          message: `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim, or state a historical version without the package prefix`,
         });
       }
     }
@@ -400,19 +429,19 @@ export function check(options = {}) {
   }
 
   const status = findings.length === 0 ? "pass" : "fail";
-  const recordNote =
-    registry.records.length === 0
-      ? ""
-      : `, ${registry.records.length} dated record(s)`;
-  const canonicalNote = `${registry.canonicalSurfaces.length} canonical surface(s)`;
+  // Composed without a conditional expression: the summary is one of the few
+  // places a formatter rewrite can silently change the output the fixtures pin.
+  const surfaces = [`${registry.canonicalSurfaces.length} canonical surface(s)`];
+  if (registry.records.length > 0) surfaces.push(`${registry.records.length} dated record(s)`);
+  const surfacesNote = surfaces.join(", ");
   if (status === "pass") {
     messages.push(
-      `doc-claims: PASS — ${counters.claims} claim(s) match their manifests in ${files.length} live document(s) (${canonicalNote}${recordNote}; ${counters.suppressed} suppressed)`,
+      `doc-claims: PASS — ${counters.claims} claim(s) match their manifests in ${files.length} live document(s) (${surfacesNote}; ${counters.suppressed} suppressed)`,
     );
   } else {
     const hitFiles = new Set(findings.map((finding) => finding.file)).size;
     messages.push(
-      `doc-claims: FAIL — ${findings.length} finding(s) in ${hitFiles} file(s) (${canonicalNote}${recordNote}; ${counters.suppressed} suppressed)`,
+      `doc-claims: FAIL — ${findings.length} finding(s) in ${hitFiles} file(s) (${surfacesNote}; ${counters.suppressed} suppressed)`,
     );
   }
   return {
@@ -433,22 +462,21 @@ function parseArgs(argv) {
   ]);
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
+    if (flag === "--walk") {
+      options.walk = true;
+      continue;
+    }
     const key = flags.get(flag);
     if (!key) {
       throw new GateError(
-        `unknown argument ${JSON.stringify(flag)} (usage: check.mjs [--root <dir>] [--registry <file>])`,
+        `unknown argument ${JSON.stringify(flag)} (usage: check.mjs [--root <dir>] [--registry <file>] [--walk])`,
       );
     }
     const value = argv[index + 1];
     if (value === undefined || value.startsWith("--")) {
       throw new GateError(`${flag} needs a value`);
     }
-    if (key === "root") {
-      options.root = value;
-      options.walk = true;
-    } else {
-      options[key] = value;
-    }
+    options[key] = value;
     index += 1;
   }
   return options;

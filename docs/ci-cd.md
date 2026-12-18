@@ -151,9 +151,16 @@ One job, **`ci`**, required on every PR and push to `main`:
    time and never by phrase; an entry that suppresses no claim warns
    (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. Defense-in-depth
    with the barrier, not a duplicate of it, on the same reasoning the schema
-   self-test and the node gate already share. Zero deps, no install — before
-   `pnpm install`; the fixture self-test proves every refusal first, and its last
-   case runs the git-index enumeration against this repository.
+   self-test and the node gate already share. R2 covers the surfaces DECLARED in
+   the registry, not the whole corpus: the other live documents state versions as
+   history or as examples, and a surface enters the list one at a time, as it is
+   normalized — the ratchet states its reach instead of implying a coverage it
+   does not have. Fenced content is scanned on purpose: a version in a code block
+   is one a reader copies, and the README's tree diagram is the fence the defect
+   actually lived in. Zero deps, no install — before `pnpm install`; the fixture
+   self-test proves every refusal first, runs one tree through the NO-INDEX
+   fallback (the enumeration a review caught skipping the class filter, #595 F2),
+   and closes with the git-index enumeration against this repository.
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
    node-only, before install to fail fast: `packages/server` must depend on
@@ -733,7 +740,8 @@ only records why the auth layer behaves the way it does.
   2026-10-31). **At the 0.3.0 publish only the first condition held** (the flip #293,
   2026-10-24, clears the rest for future publishes): the 0.3.0 publish ran on a successful OIDC
   exchange, but the source repo is private, so `dist.attestations` is **absent** from the
-  published manifest ([OFICIAL] registry `@profile-as-code/cli@0.3.0`, re-checked 2026-10-12).
+  published manifest ([OFICIAL] registry `@profile-as-code/cli`, version `0.3.0`, re-checked
+  2026-10-12).
   This is a documented limitation of the private repo — **not a pending task of this
   migration**, and not something a workflow change can fix. The flip cleared it for the
   **next** publish: the CLI carries `dist.attestations` from `v0.3.5` on, and `v0.3.6` repeats

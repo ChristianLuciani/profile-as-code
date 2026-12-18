@@ -36,7 +36,10 @@
  *   - a tree with no CLI manifest fails closed rather than verifying nothing
  *     (`fail-no-manifest`);
  *   - a `canonicalSurfaces` entry that is not a live document is refused
- *     (`fail-canonical-surface-unknown`).
+ *     (`fail-canonical-surface-unknown`);
+ *   - a stale bare version inside a FENCE still fails: a code block is content a
+ *     reader copies, and the README's tree diagram is the fence the defect
+ *     actually lived in (`fail-stale-bare-fenced`).
  *
  * Two invariants of the harness itself, copied from the gates above:
  * `tree_files` asserts the fixture tree is complete (a fixture file that is
@@ -48,7 +51,8 @@
  * Zero dependencies, `node scripts/doc-claims/test.mjs`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -102,7 +106,7 @@ for (const name of cases) {
   }
   const result = spawnSync(
     process.execPath,
-    [checkPath, "--root", treeDir, "--registry", registryPath],
+    [checkPath, "--root", treeDir, "--registry", registryPath, "--walk"],
     { encoding: "utf8" },
   );
   const output = `${result.stdout}${result.stderr}`;
@@ -134,10 +138,66 @@ for (const name of cases) {
 }
 
 /**
+ * The fallback enumeration (PR #595 review F2). When there is no index to read —
+ * an exported tree, a tarball — the gate must walk, and the first cut walked
+ * with a DIFFERENT filter: `CHANGELOG.md` and the dated records came back as
+ * live documents (80 documents against the 73 the indexed run reports), so a
+ * dated claim the index path suppresses passed as a live one.
+ *
+ * The fixture copied here has its only stale claim in `CHANGELOG.md`, and the
+ * copy lands OUTSIDE any repository, so `git ls-files` has nothing to answer
+ * with. The run passes `--walk`, requires the PASS that exclusion buys, and then
+ * runs the same tree through the FALLBACK: both enumerations must agree, because
+ * an enumeration that disagrees with the other one is judging a different corpus.
+ *
  * The production case: the no-`--root` run reads the git INDEX and the
  * committed `registry.json`. The fixtures carry their own registries, so a
  * registry edited to exempt the whole corpus (or an enumeration that silently
  * stopped reading the index) would leave every one of them green.
+ */
+function fallbackCase() {
+  const source = path.join(fixturesDir, "pass-dated-record-class");
+  const copy = mkdtempSync(path.join(tmpdir(), "doc-claims-fallback-"));
+  try {
+    cpSync(path.join(source, "tree"), copy, { recursive: true });
+    const registryPath = path.join(copy, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    const run = (args) => {
+      const result = spawnSync(process.execPath, [checkPath, "--root", copy, ...args], {
+        encoding: "utf8",
+      });
+      return { status: result.status, output: `${result.stdout}${result.stderr}` };
+    };
+    const walked = run(["--registry", registryPath, "--walk"]);
+    const fallback = run(["--registry", registryPath]);
+    const problems = [];
+    if (walked.status !== 0) problems.push(`the walked run exited ${walked.status}, expected 0`);
+    if (!walked.output.includes("0 claim(s)")) {
+      problems.push("the walked run did not exclude CHANGELOG.md by class");
+    }
+    if (fallback.status !== walked.status) {
+      problems.push(`fallback exit ${fallback.status} != walked exit ${walked.status}`);
+    }
+    if (fallback.output !== walked.output) {
+      problems.push("the fallback enumeration reported a different corpus than the walk");
+    }
+    if (problems.length > 0) {
+      failed += 1;
+      console.error(`FAIL fallback enumeration: ${problems.join("; ")}`);
+      console.error(`${fallback.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`);
+    } else {
+      console.log("ok   fallback enumeration (no index: same corpus, class filter applied)");
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+
+fallbackCase();
+
+/**
+ * The production case: the no-`--root` run reads the git INDEX and the
+ * committed `registry.json`.
  */
 const production = spawnSync(process.execPath, [checkPath], { encoding: "utf8" });
 const productionOutput = `${production.stdout}${production.stderr}`;
