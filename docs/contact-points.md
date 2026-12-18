@@ -9,8 +9,8 @@ the single source stays SPEC §5. Ratification trace: [#591](https://github.com/
 Covers: why one `identity.email` cannot model a brand's outward-facing mailboxes; the typed
 purpose/address pair; what the engine does and does not validate; the cost imposed on the user; the
 deferred multi-entity extension.
-Does not cover: implementation (no code in this PR), renderer layout beyond the emission rule,
-JSON-LD emission details beyond the decided shape, the messaging-surface epic (`#563`).
+Does not cover: implementation (no code lands with this record), renderer layout beyond the emission
+rule, JSON-LD emission details beyond the decided shape, the messaging-surface epic (`#563`).
 as_of: 2026-12-11.
 
 ## 1. The gap: one email field, N functions
@@ -24,8 +24,8 @@ A brand is not a person with a nicer logo. A person has *one* contact address; a
 | the contact email is one fact | `identity.email?: string` — a single optional string | `packages/core/src/types.ts:213` |
 | it reaches structured data | one `email` property on both branches, never a `contactPoint` | `packages/core/src/structured-data.ts:206`, `:253`, `:282` |
 | entity projection | `entity: { id, type, name, sameAs, email }` — one address | `docs/SPEC.md` §7.2 |
-| the org README shows contacts | one `mailto:` row, unlabelled, first in `## Links` | `packages/renderers/github-org/src/index.ts:195-203` |
-| the roadmap already names the cause | *"contact channels: no agreed taxonomy — `identity.email` was already a patch over that crack (#71)"* | `docs/ROADMAP.md:180` |
+| the org README shows contacts | one `mailto:` row, unlabelled, first in `## Links` | `packages/renderers/github-org/src/index.ts:193-207` |
+| the roadmap already declared the cause | contact channels had no agreed taxonomy, and `identity.email` was a patch over that crack (#71) | [`ROADMAP.md`](ROADMAP.md), "Lo que este roadmap NO incluye" |
 
 So the brand dogfood that opened #591 did not find a missing field. It found the **second consequence
 of a crack the roadmap had already declared**: one address cannot say *which* address, and the human
@@ -51,7 +51,7 @@ This is the invariant that rules the design, argued before it is assumed.
 
 ## 3. The model
 
-`identity.contactPoints[]`, additive (the next schema minor — the contract stands at `2.0` today):
+`identity.contactPoints[]`, additive (the next schema minor — `PROFILE_SCHEMA_VERSION` reads `2.0`):
 
 ```yaml
 identity:
@@ -71,10 +71,10 @@ identity:
   release after release (v1.2 through v1.9) without breaking a single workspace.
 - **One row per type.** Two `legal@` is a contradiction, not a feature; JSON Schema cannot express
   it, so the core check does (same precedent as row-id uniqueness).
-- **The type is machine; the label is language.** A single dogfood produced `legal`/`contato`/
-  `suporte`/`pagos` in three languages at once — proof that the stored value must be
-  language-neutral and the rendered label must be a per-language map. Storing the label as the type
-  (`type: "Pagos"`) passes nothing downstream.
+- **The type is machine; the label is language.** The mailbox list that opened this issue mixes
+  three languages at once (`legal`, `contato`, `suporte`, `pagos` — #591): proof that the stored
+  value must be language-neutral and the rendered label a per-language map. Storing the label as the
+  type (`type: "Pagos"`) passes nothing downstream.
 - **`identity.email` survives as the canonical.** It keeps feeding `email` in JSON-LD, the `entity`
   projection and the `ready` gate, so a workspace without `contactPoints` is byte-identical.
 - **`visibility` is per row and required.** See §5, cost 3.
@@ -135,8 +135,8 @@ down: *the first workspace that declares two legal entities in one market.*
 | free-text `type` | no uniqueness, no i18n label, no stable render order, and the drift rule loses its subject — a free type is a comment |
 | one row per mailbox in `socialHandles` | the `wa.me` mistake of D33: no claim model, no icon, no cap, and it publishes by mere presence |
 | a boolean/attribute flag on `identity` | D33 already rejected the flag shape: no purpose, no cap, no maintainable surface |
-| a dedicated renderer section per type | one fact, many renderers; the section is presentation, the fact is the contract |
-| making it `flavor: brand`-only | `#481`/D33: a block is not a flavor difference. The schema stays flavor-neutral; only the brand scaffold names it |
+| one `## Section` per mailbox type in the org README | turns a fact into page layout: eight headings for a two-mailbox brand, and every renderer would re-derive the order. Labelled rows in the existing Links section carry the same information |
+| making it `flavor: brand`-only | `#481`/D33: a block is not a flavor difference. The schema stays flavor-neutral; surfacing it in the brand on-ramp's scaffold is a separate doc gap (#567) |
 | entering the completeness ratio | a governance fact is not entity completeness; it would score a brand worse for being small |
 | `contactType` = the nearest schema.org suggestion | mapping `legal` → `customer service` is a claim that says what it is not. Free text is honest; the suggestion list does not cover `legal`, `privacy`, `security` or `press` |
 
