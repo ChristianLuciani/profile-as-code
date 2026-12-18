@@ -69,8 +69,9 @@ identity:
   (purpose, address).
 - **Closed enum, 8 values:** `general · legal · privacy · billing · support · press · security ·
   careers`. The list is a *taxonomy of doors*, not of people: those eight exist in every company, so
-  the enum stays small. Growth is additive and cheap — the `platform` enum has taken new members
-  release after release (v1.2 through v1.9) without breaking a single workspace.
+  the enum stays small. Growth is cheap and additive: the `platform` enum took new members in v1.2
+  (Postiz parity), v1.7 (`kofi`), v1.8 (four creator-monetization platforms) and v1.9 (`hotmart`) —
+  one reviewed row each, no migration (D16).
 - **One row per type.** Two `legal@` is a contradiction, not a feature; JSON Schema cannot express
   it, so the core check does (same precedent as row-id uniqueness).
 - **The type is machine; the label is language.** The mailbox list that opened this issue mixes
