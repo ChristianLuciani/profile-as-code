@@ -170,18 +170,26 @@ One job, **`ci`**, required on every PR and push to `main`:
    `package.json`. It derives the set from the FILENAMES under
    `packages/cli/src/commands/` (one declared exemption, the `robots` artifact of
    `export ai-policy`, and two declared display aliases) and asserts BOTH directions
-   over the same three surfaces: every shipped command is documented, and every
-   INVOCATION on a surface names a shipped command. The inverse rule reads
-   invocations only — inline code, a `<code>` element, or a fence line that STARTS
-   with `pasco` — so a fenced shell comment (`# every pasco on PATH`) or a flag is
-   not a command; that precision is why it ships with an empty exception list
-   instead of a guess, and a rename can no longer leave a dead `pasco <verb>`
-   behind. Zero deps, no install; the 10-case self-test proves every refusal —
-   including the fence-comment case and the unreadable-directory `E-GATE` — and
-   then runs the gate against this repository. The rehearsal calls the same module:
-   one home, two callers. Out of scope, stated: a new command with no CHANGELOG
-   entry (a diff-shaped rule belongs to the preparation step above, not to a PR
-   gate).
+   over the same three surfaces, with the precision each refusal needs: a command is
+   documented only by a token that IS it — element-exact, after stripping a leading
+   `$`/`pasco` and splitting on the list separators a doc uses — so a compound word
+   (`security-audit`) cannot stand in for `audit`; a declared alias is a SPELLING,
+   accepted only while its command ships (`skills:export` stops counting the moment
+   `skills-export.ts` is gone); and a declared multi-word form beats its first word,
+   so `pasco export profile` is one command and not `export` with an argument. The
+   inverse rule reads invocations only — inline code, a `<code>` element, or a fence
+   line that STARTS with `pasco` — so a fenced shell comment (`# every pasco on
+   PATH`) or a flag is not a command; that precision is why it ships with an empty
+   exception list instead of a guess, and a rename can no longer leave a dead
+   `pasco <verb>` behind. Zero deps, no install; the self-test proves every refusal
+   — the fence-comment case, the dead alias, the dead multi-word form, the compound
+   word, and the unreadable paths — and then runs the gate against this repository.
+   The module never throws across its boundary: an unreadable surface is an
+   `E-COMMAND-SET` violation in the same list, because the rehearsal that calls it
+   before an irreversible publish must keep reporting instead of dying mid-run. The
+   rehearsal calls the same module: one home, two callers. Out of scope, stated: a
+   new command with no CHANGELOG entry (a diff-shaped rule belongs to the preparation
+   step above, not to a PR gate).
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
    node-only, before install to fail fast: `packages/server` must depend on

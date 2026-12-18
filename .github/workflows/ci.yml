@@ -192,8 +192,12 @@ jobs:
       # same three surfaces — landing `<code>`, README, USER-GUIDE — and the
       # inverse rule reads INVOCATIONS (inline code, `<code>`, a fence line that
       # starts with `pasco`), so a fenced shell comment is not a command. Zero
-      # deps; the 10-case self-test proves every refusal first and then runs the
-      # gate against this repository. The rehearsal still calls the same module.
+      # deps; the self-test proves every refusal first (including the three the
+      # #597 review broke: a dead alias, a dead multi-word form, a compound word
+      # standing in for a command) and then runs the gate against this repository,
+      # and the module RETURNS violations instead of throwing — the rehearsal that
+      # calls it before an irreversible publish must keep reporting. It still does:
+      # one home, two callers.
       - name: CLI command set, both directions (offline, self-tested, #596)
         run: |
           node scripts/command-set/test.mjs

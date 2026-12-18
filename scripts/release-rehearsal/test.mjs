@@ -1358,6 +1358,36 @@ await (async () => {
       },
     );
 
+    await runAsync(
+      "check — an unreadable surface is a VIOLATION, not a throw (#597 F4)",
+      async () => {
+        const root = makeFixture();
+        fixtures.push(root);
+        const cli = path.join(root, "packages/cli");
+        mkdirSync(path.join(cli, "src", "commands"), { recursive: true });
+        writeFileSync(
+          path.join(cli, "package.json"),
+          JSON.stringify({ ...manifest("cli"), private: true }, null, 2),
+        );
+        writeFileSync(path.join(cli, "src", "commands", "audit.ts"), "");
+        mkdirSync(path.join(root, "site"), { recursive: true });
+        writeFileSync(path.join(root, "site", "index.html"), "<code>audit</code>");
+        mkdirSync(path.join(root, "docs"), { recursive: true });
+        writeFileSync(path.join(root, "docs", "USER-GUIDE.md"), "`audit`");
+        // README.md is deliberately absent: the command set cannot be judged, and
+        // the pre-publish gate must SAY SO instead of dying with a stack trace.
+        const result = await check(root, { pack: stubPack(), repositoryUrl: REPO_URL });
+        assert.equal(result.status, "fail");
+        assert.ok(
+          result.messages.some(
+            (message) =>
+              message.includes("E-COMMAND-SET") && message.includes("unreadable README.md"),
+          ),
+          JSON.stringify(result.messages),
+        );
+      },
+    );
+
     await runAsync("check — a workspace member missing from the globs is refused", async () => {
       const root = makeFixture();
       fixtures.push(root);

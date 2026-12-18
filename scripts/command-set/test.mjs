@@ -79,8 +79,10 @@ const assert = (condition, message) => {
 };
 
 let failed = 0;
+let cases = 0;
 
 function test(name, body) {
+  cases += 1;
   try {
     body();
     console.log(`ok   ${name}`);
@@ -126,8 +128,82 @@ test("pass-alias", () => {
       guide: ["skills:export"],
     },
     (root) => {
+      const page = path.join(root, "site/index.html");
+      writeFileSync(page, "<code>skills:export</code> <code>pasco skills:export</code>");
       const violations = commandSetViolations(root);
-      assert(violations.length === 0, `alias not honoured: ${violations.join(" ")}`);
+      assert(violations.length === 0, `live alias refused: ${violations.join(" ")}`);
+    },
+  );
+});
+
+test("fail-stale-alias", () => {
+  withFixture(
+    { commands: ["audit"], page: ["audit"], readme: ["audit"], guide: ["audit"] },
+    (root) => {
+      // #597 F1: the alias is a SPELLING, not an allowance — with the command
+      // gone, the declaration must stop vouching for the invocation.
+      writeFileSync(path.join(root, "README.md"), "`audit`, y `pasco skills:export`\n");
+      const violations = commandSetViolations(root);
+      assert(violations.length === 1, `expected 1 violation: ${JSON.stringify(violations)}`);
+      assert(/E-COMMAND-SET-UNKNOWN/.test(violations[0]), "the dead alias was not refused");
+      assert(/skills:export/.test(violations[0]), "the dead alias was not quoted");
+      assert(/README\.md:1/.test(violations[0]), "the line was not reported");
+    },
+  );
+});
+
+test("fail-stale-multiword", () => {
+  withFixture(
+    { commands: ["audit", "export"], page: ["audit", "export"], readme: [], guide: [] },
+    (root) => {
+      // #597 F2: `pasco export profile` is ONE command, not `export` + an
+      // argument — with `export-profile` gone, the invocation must be refused.
+      const text = "`audit`, `export`, y `pasco export profile`\n";
+      for (const file of ["README.md", "docs/USER-GUIDE.md"]) {
+        writeFileSync(path.join(root, file), text);
+      }
+      const violations = commandSetViolations(root);
+      assert(violations.length === 2, `expected 2 violations: ${JSON.stringify(violations)}`);
+      assert(
+        violations.every((violation) => /export profile/.test(violation)),
+        "the multi-word form was not the one refused",
+      );
+    },
+  );
+});
+
+test("fail-substring-token", () => {
+  withFixture(
+    {
+      commands: ["audit"],
+      page: ["security-audit"],
+      readme: ["security-audit"],
+      guide: ["security-audit"],
+    },
+    (root) => {
+      // #597 F3: a compound word is not documentation of the command it contains.
+      const violations = commandSetViolations(root);
+      assert(violations.length === 3, `expected 3 violations: ${JSON.stringify(violations)}`);
+      assert(
+        violations.every((violation) => /missing shipped CLI commands: audit/.test(violation)),
+        "the undocumented command was not named",
+      );
+    },
+  );
+});
+
+test("pass-separator-list", () => {
+  withFixture(
+    {
+      commands: ["init", "build", "audit"],
+      page: ["init·build·audit"],
+      readme: ["init·build·audit"],
+      guide: ["init·build·audit"],
+    },
+    (root) => {
+      // The strict rule still reads a list: one span naming three commands.
+      const violations = commandSetViolations(root);
+      assert(violations.length === 0, `a separator list was not read: ${violations.join(" ")}`);
     },
   );
 });
@@ -247,7 +323,11 @@ test("fail-unreadable", () => {
     rmSync(path.join(root, "packages", "cli", "src", "commands"), { recursive: true });
     const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
     assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
-    assert(`${run.stderr}`.includes("E-GATE"), `expected an explicit E-GATE: ${run.stderr}`);
+    assert(`${run.stderr}`.includes("E-COMMAND-SET"), `expected a violation: ${run.stderr}`);
+    // and it is a VIOLATION, not a throw: the caller gets a list, never an exception
+    const violations = commandSetViolations(root);
+    assert(violations.length === 1, `expected one violation, got ${violations.length}`);
+    assert(violations[0].startsWith("E-COMMAND-SET"), `unexpected code: ${violations[0]}`);
   });
 });
 
@@ -260,4 +340,4 @@ if (failed > 0) {
   console.error(`command-set self-test: FAIL — ${failed} case(s)`);
   process.exit(1);
 }
-console.log("command-set self-test: PASS — 10 case(s) + the production corpus");
+console.log(`command-set self-test: PASS — ${cases} case(s) + the production corpus`);
