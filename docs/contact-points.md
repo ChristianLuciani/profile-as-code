@@ -2,13 +2,15 @@
 
 **Status: PROPOSAL — not ratified.** The contract, once ratified, lives in `docs/SPEC.md` §5 (one
 row) and this document is the record of the *why*: the gap it closes, the invariant that rules the
-design, the options discarded and **the price the user pays for it**. It deliberately does not
-re-enunciate the grammar, the checks or the CLI — that is the `docs/fact-selection.md` genre, and
-the single source stays SPEC §5. Ratification trace: [#591](https://github.com/ChristianLuciani/profile-as-code/issues/591).
+design, the options discarded and **the price the user pays for it**. Once the row exists it becomes
+the single source and this page stops restating the grammar, the checks or the CLI — that is the
+`docs/fact-selection.md` genre. **While it is a proposal, §3–§4 are the only place the shape exists,
+which is why this record is longer than a ratified one.** Ratification trace:
+[#591](https://github.com/ChristianLuciani/profile-as-code/issues/591).
 
 Covers: why one `identity.email` cannot model a brand's outward-facing mailboxes; the typed
-purpose/address pair; what the engine does and does not validate; the cost imposed on the user; the
-deferred multi-entity extension.
+purpose/address pair; what the engine does and does not validate; what the entity emits; the cost
+imposed on the user; the deferred multi-entity extension.
 Does not cover: implementation (no code lands with this record), renderer layout beyond the emission
 rule, JSON-LD emission details beyond the decided shape, the messaging-surface epic (`#563`).
 as_of: 2026-12-11.
@@ -79,6 +81,9 @@ identity:
   projection, and keeps its place in the completeness ratio — so a workspace without `contactPoints`
   is byte-identical. It does not gate `ready`: `identity.name` alone does, so nothing here can start
   suppressing a block that already validates.
+- **`contactPoints` moves no score.** It does not enter the structured-data completeness ratio and
+  does not gate `ready` — it is a governance fact, not entity completeness. A brand is not a worse
+  entity for being small, and a mailbox is not a schema.org field the engine is missing.
 - **`visibility` is per row and required.** See §5, cost 3.
 
 ## 4. What is validated — and what is not
@@ -90,6 +95,13 @@ Each layer is a promise the company leans on, so the boundary is stated explicit
 | Schema | `type` ∈ enum · `email` matches the v1.5 pattern · `visibility` ∈ enum · `identity` is `.strict()` | **fails `validate`** (D12: facts warn, the contract fails) |
 | Core | one row per `type` | **fails `validate`** (JSON Schema cannot express it) |
 | Drift | the address host must be a host the company declares as its own (`billing@gmail.com` on a brand that says `acme.example`) | **WARN** — same class as `drift/handle-host-mismatch`, and offline. *Which* declaration defines "its own" (the `role: identity` link's host, `identity.email`'s domain, a declared list) is an implementation decision, not settled here |
+
+**What is emitted (the JSON-LD half).** `email` keeps carrying the canonical address; each `public`
+row also becomes a `ContactPoint` node whose `contactType` comes from a fixed map in code (`billing` →
+`billing support`, `support` → `technical support`, the rest as free text, because schema.org's
+suggested list contains no `legal`, `privacy`, `security` or `press`). No `@id` is invented, and a
+`private` row never reaches the projection (D27). Mapping `legal` onto the nearest suggestion
+(`customer service`) is refused: a `contactType` that says what it is not is a false claim.
 
 **What is not validated, on purpose:** deliverability (no MX, no SMTP, no "verified"), whether the
 mailbox exists, whether a human reads it, or whether the legal entity accepts notifications there.
