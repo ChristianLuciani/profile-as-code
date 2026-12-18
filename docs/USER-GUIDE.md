@@ -811,16 +811,19 @@ target platform's skill for its reader and angle.
 
 ### A link with no badge (`pasco check`, #511)
 
-A badge is drawn for a link whose `platform` has icon metadata in the engine's platform
-registry — today `github`, `linkedin`, `x`, `substack`, `orcid`, `scholar`, `website` and
-`researchgate`. The icon — the badge's `logo`
+A badge is drawn for a link whose `platform` names a registry row that carries icon metadata. That
+set is wider than the schema's platform list: the `identity` link targets are registry rows too
+(`github`, `orcid`, `scholar`, `website` badge like any member row). The icon — the badge's `logo`
 identifier (usually a Simple Icons name), the brand color and the badge's label — is **engine data**, declared on the
 platform's registry row, so it is not yours to set in the workspace (and no binary asset
-is downloaded or shipped). `pasco check` reports `check/link-platform-icon` for a link
-`platform` it cannot draw, as a **warn** naming the platform and the link: the badge is
-skipped, the link still renders as text, and nothing fails. `pasco check --json` exposes
-it as `data.linkIcons`; if the platform is missing from the list above, that is an engine
-gap, not a workspace fix.
+is downloaded or shipped). `pasco check` reports `check/link-platform-icon` for any other value — a
+name with no registry row at all (`myspace`), or a row that carries no icon (a backlog row, or a
+member row no accessible source ships a mark for) — as a **warn** naming the platform and the link:
+the badge is skipped, the link still renders as text, and nothing fails. `pasco check --json` exposes
+it as `data.linkIcons`. `platform` is a free string, so this warn is never a workspace error to
+silence by renaming the link to a platform that happens to draw a badge — a row without a mark is an
+engine gap, and the rows the engine has no mark for are recorded by its coverage test, which fails if
+a member row joins them unnoticed.
 
 ---
 

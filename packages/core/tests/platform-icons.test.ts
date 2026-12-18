@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { linkIconFindings, load, PLATFORM_ICONS } from "../src/index.js";
+import { linkIconFindings, load, PLATFORM_ICONS, PLATFORMS } from "../src/index.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -89,5 +89,56 @@ describe("linkIconFindings(profile) — icon coverage (#511)", () => {
 
   it("ignores a link with no platform (a URL-only row is not a badge subject)", () => {
     expect(linkIconFindings(withLinks([{ url: "https://example.com/cv" }]))).toEqual([]);
+  });
+});
+
+describe("icon coverage of the member rows (#575)", () => {
+  /**
+   * The member rows whose badge draws NO mark because no accessible source
+   * carries one: Simple Icons never shipped them (checked 5.0.0 through
+   * 16.40.0) and their brand pages are not machine-readable. RECORDED, not
+   * silent — the assertion below pins this exact set, so a member row that
+   * arrives without an icon fails instead of joining a growing gap.
+   */
+  const NO_SOURCED_MARK: readonly string[] = ["hotmart", "moltbook", "nostr", "skool", "whop"];
+
+  it("covers every member row except the rows recorded as having no source", () => {
+    const uncovered = PLATFORMS.filter((platform) => PLATFORM_ICONS[platform] === undefined);
+    expect([...uncovered].sort()).toEqual([...NO_SOURCED_MARK].sort());
+  });
+
+  it("badges a backlog link target too — the registry row decides, not the schema enum", () => {
+    // The rule's scope is `PLATFORM_ICONS`, and that projection carries the four
+    // `identity` backlog rows as well (evidence F1 of the #575 review): `orcid`
+    // is not a member whose BODY this engine renders, and it still draws a badge.
+    expect(PLATFORM_ICONS.orcid).toBeDefined();
+    const profile = withLinks([
+      { platform: "orcid", url: "https://orcid.org/0000-0001-2345-6789" },
+    ]);
+    expect(linkIconFindings(profile)).toEqual([]);
+  });
+
+  it("warns for a registry row that carries no icon — a backlog row, not just an unknown name", () => {
+    // The other half of the same evidence: the warn set is NOT closed at the
+    // recorded member rows. `gofundme` is a real backlog row with no mark, and
+    // the rule has to name it exactly as it names `myspace`.
+    const findings = linkIconFindings(
+      withLinks([{ platform: "gofundme", url: "https://gofundme.com/f/x" }]),
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain('"gofundme"');
+    expect(findings[0]?.path).toBe("identity.links[0].platform");
+  });
+
+  it("stays quiet for the channel the engine actually renders (github-org)", () => {
+    // The dogfood's honest declaration: `github-org` is the member whose body
+    // this engine renders, so THIS is the name that must not warn (#575).
+    const profile = withLinks([{ platform: "github-org", url: "https://github.com/acme" }]);
+    expect(linkIconFindings(profile)).toEqual([]);
+    expect(PLATFORM_ICONS["github-org"]).toEqual({
+      slug: "github",
+      color: "181717",
+      label: "GitHub",
+    });
   });
 });
