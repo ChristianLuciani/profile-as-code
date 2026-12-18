@@ -75,8 +75,10 @@ identity:
   three languages at once (`legal`, `contato`, `suporte`, `pagos` — #591): proof that the stored
   value must be language-neutral and the rendered label a per-language map. Storing the label as the
   type (`type: "Pagos"`) passes nothing downstream.
-- **`identity.email` survives as the canonical.** It keeps feeding `email` in JSON-LD, the `entity`
-  projection and the `ready` gate, so a workspace without `contactPoints` is byte-identical.
+- **`identity.email` survives as the canonical.** It keeps feeding `email` in JSON-LD and the `entity`
+  projection, and keeps its place in the completeness ratio — so a workspace without `contactPoints`
+  is byte-identical. It does not gate `ready`: `identity.name` alone does, so nothing here can start
+  suppressing a block that already validates.
 - **`visibility` is per row and required.** See §5, cost 3.
 
 ## 4. What is validated — and what is not
@@ -87,7 +89,7 @@ Each layer is a promise the company leans on, so the boundary is stated explicit
 |---|---|---|
 | Schema | `type` ∈ enum · `email` matches the v1.5 pattern · `visibility` ∈ enum · `identity` is `.strict()` | **fails `validate`** (D12: facts warn, the contract fails) |
 | Core | one row per `type` | **fails `validate`** (JSON Schema cannot express it) |
-| Drift | the address host must be a host the company declares as its own (`billing@gmail.com` on a brand that says `acme.example`) | **WARN** — same class as `drift/handle-host-mismatch`, and offline |
+| Drift | the address host must be a host the company declares as its own (`billing@gmail.com` on a brand that says `acme.example`) | **WARN** — same class as `drift/handle-host-mismatch`, and offline. *Which* declaration defines "its own" (the `role: identity` link's host, `identity.email`'s domain, a declared list) is an implementation decision, not settled here |
 
 **What is not validated, on purpose:** deliverability (no MX, no SMTP, no "verified"), whether the
 mailbox exists, whether a human reads it, or whether the legal entity accepts notifications there.
