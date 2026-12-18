@@ -28,7 +28,8 @@ import { describe, expect, it } from "vitest";
 import { ENGINE_UPGRADE_COMMAND } from "../src/engine-gate.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPO_DIR = join(__dirname, "..", "..");
+const PKG_DIR = join(__dirname, "..");
+const REPO_DIR = join(PKG_DIR, "..", "..");
 
 /** Every live surface that teaches the upgrade path. */
 const SURFACES = ["docs/USER-GUIDE.md", "docs/START-HERE.md", "docs/SPEC.md"];
