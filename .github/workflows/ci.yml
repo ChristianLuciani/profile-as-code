@@ -106,6 +106,26 @@ jobs:
           node scripts/agnostic-check/test.mjs
           node scripts/agnostic-check/check.mjs
 
+      # Issue #594: the release runbook makes every surface that STATES the
+      # shipped version part of the preparation, and the README was the one
+      # surface no gate read — `docs/ci-cd.md` §Preparing a release said so out
+      # loud ("the gate cannot catch it"), and the same defect shipped twice
+      # (#505, #531). The site barrier cannot close it: that gate reads the
+      # surfaces the PAGE publishes and runs after the workspace is built. This
+      # one reads every live document, before install: a canonical claim
+      # (`@profile-as-code/<pkg>@X.Y.Z`) must match the manifest it names, a
+      # claim naming a package nobody declares fails closed, and a declared
+      # on-ramp may not state a version other than the shipping one. Dated
+      # records are out BY CLASS (AGENTS rule 8) and, inside the corpus, by a
+      # `registry.json` entry carrying a reason and a removal TRIGGER — one FILE
+      # at a time, never by phrase. Zero deps, so it runs before `pnpm install`;
+      # the fixture self-test proves every refusal first, and its last case runs
+      # the git-index enumeration against this repository.
+      - name: Live documentation version claims (offline, self-tested, #594)
+        run: |
+          node scripts/doc-claims/test.mjs
+          node scripts/doc-claims/check.mjs
+
       # Issue #226 (R2): a status row still rests on a RUN — "… at `<sha>`
       # (`<date>`) → 553 tests, 33 files". The staleness of that citation is
       # computable, not opinionable: the gate resolves the anchored sha, checks

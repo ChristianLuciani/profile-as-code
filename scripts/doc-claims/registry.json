@@ -1,0 +1,21 @@
+{
+  "canonicalSurfaces": [
+    {
+      "path": "README.md",
+      "reason": "The install on-ramp: the first surface a reader meets, and the one surface no gate read — the release preparation swept it by hand (#531).",
+      "trigger": "Remove when the README stops stating the CLI version."
+    }
+  ],
+  "records": [
+    {
+      "path": "docs/STANDARDS.md",
+      "reason": "A dated ledger: each row records the version published at that date (AGENTS rule 8), so a claim there is history, not a live pointer.",
+      "trigger": "Remove when the ledger stops citing a published version."
+    },
+    {
+      "path": "docs/ci-cd.md",
+      "reason": "The publish-auth section is migration history ('complete — do not re-run') and cites 0.3.0 as published on 2026-10-12.",
+      "trigger": "Remove when that history section cites no version."
+    }
+  ]
+}

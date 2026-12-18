@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "contains": ["doc-claims: PASS", "0 claim(s)"],
+  "notContains": ["E-DOC-CLAIM-STALE"],
+  "tree_files": 2
+}
