@@ -188,7 +188,9 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     if (flag !== "--root") {
-      throw new GateError(`unknown argument ${JSON.stringify(flag)} (usage: check.mjs [--root <dir>])`);
+      throw new GateError(
+        `unknown argument ${JSON.stringify(flag)} (usage: check.mjs [--root <dir>])`,
+      );
     }
     const value = argv[index + 1];
     if (value === undefined || value.startsWith("--")) {
@@ -220,7 +222,9 @@ function main() {
     );
   } catch (error) {
     if (error instanceof GateError) {
-      const message = error.message.startsWith("E-") ? error.message : `${RULES.gate}: ${error.message}`;
+      const message = error.message.startsWith("E-")
+        ? error.message
+        : `${RULES.gate}: ${error.message}`;
       console.error(message);
       process.exit(1);
     }

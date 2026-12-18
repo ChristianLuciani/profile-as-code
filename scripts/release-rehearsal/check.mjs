@@ -52,7 +52,6 @@ import { createHash } from "node:crypto";
  * Usage:  node scripts/release-rehearsal/check.mjs [--root DIR] [--help]
  */
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,

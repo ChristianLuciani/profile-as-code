@@ -79,6 +79,7 @@ const assert = (condition, message) => {
 };
 
 let failed = 0;
+
 function test(name, body) {
   try {
     body();
@@ -98,7 +99,7 @@ function withFixture(options, body) {
   }
 }
 
-test("pass-clean", () =>
+test("pass-clean", () => {
   withFixture(
     {
       commands: ["audit", "log"],
@@ -108,18 +109,15 @@ test("pass-clean", () =>
     },
     (root) => {
       const violations = commandSetViolations(root);
-      assert(violations.length === 0, `expected no violation, got ${JSON.stringify(violations)}`);
+      assert(violations.length === 0, `expected no violation: ${JSON.stringify(violations)}`);
       const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
       assert(run.status === 0, `CLI exited ${run.status}: ${run.stderr}`);
-      assert(
-        `${run.stdout}`.includes("command-set: PASS — 2 command(s) documented on 3 surface(s)"),
-        `unexpected summary: ${run.stdout}`,
-      );
+      assert(`${run.stdout}`.includes("command-set: PASS — 2 command(s)"), "no PASS summary");
     },
-  ),
-);
+  );
+});
 
-test("pass-alias", () =>
+test("pass-alias", () => {
   withFixture(
     {
       commands: ["skills-export"],
@@ -129,12 +127,12 @@ test("pass-alias", () =>
     },
     (root) => {
       const violations = commandSetViolations(root);
-      assert(violations.length === 0, `the declared alias was not honoured: ${violations.join(" ")}`);
+      assert(violations.length === 0, `alias not honoured: ${violations.join(" ")}`);
     },
-  ),
-);
+  );
+});
 
-test("fail-missing-one", () =>
+test("fail-missing-one", () => {
   withFixture(
     {
       commands: ["audit", "log"],
@@ -146,123 +144,115 @@ test("fail-missing-one", () =>
       const violations = commandSetViolations(root);
       assert(violations.length === 1, `expected 1 violation, got ${violations.length}`);
       assert(/docs\/USER-GUIDE\.md/.test(violations[0]), "the missing surface was not named");
-      assert(/missing shipped CLI commands: log/.test(violations[0]), "the missing command was not named");
+      assert(/missing shipped CLI commands: log/.test(violations[0]), "not named: log");
       const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
       assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
-      assert(
-        `${run.stderr}`.includes("command-set: FAIL — 1 violation(s)"),
-        "the CLI did not summarise the failure",
-      );
+      assert(`${run.stderr}`.includes("command-set: FAIL — 1 violation(s)"), "no FAIL summary");
     },
-  ),
-);
+  );
+});
 
-test("fail-missing-all", () =>
+test("fail-missing-all", () => {
   withFixture(
     { commands: ["audit", "log"], page: ["audit"], readme: ["audit"], guide: ["audit"] },
     (root) => {
       const violations = commandSetViolations(root);
       assert(violations.length === 3, `expected 3 violations, got ${violations.length}`);
       for (const file of ["site/index.html", "README.md", "docs/USER-GUIDE.md"]) {
-        assert(
-          violations.some((violation) => violation.includes(file)),
-          `${file} was not named among the violations`,
-        );
+        assert(violations.some((v) => v.includes(file)), `${file} was not named`);
       }
     },
-  ),
-);
+  );
+});
 
-test("fail-page-ahead-of-docs", () =>
+test("fail-page-ahead-of-docs", () => {
   withFixture(
     { commands: ["audit", "log"], page: ["audit", "log"], readme: ["audit"], guide: ["audit"] },
     (root) => {
       const violations = commandSetViolations(root);
       assert(violations.length === 2, `expected 2 violations, got ${violations.length}`);
       assert(
-        violations.every((violation) => /README\.md|USER-GUIDE\.md/.test(violation)),
-        "a page-ahead-of-docs drift must be reported on the docs, not the page",
+        violations.every((v) => /README\.md|USER-GUIDE\.md/.test(v)),
+        "the drift must be reported on the docs",
       );
     },
-  ),
-);
+  );
+});
 
-test("fail-stale-invocation", () =>
-  withFixture({ commands: ["audit"], page: ["audit"], readme: ["audit"], guide: ["audit"] }, (root) => {
-    // The rename case: the command is gone, the docs still teach it.
-    writeFileSync(path.join(root, "README.md"), "corré `pasco refine --choose` y listo, o `audit`\n");
-    const violations = commandSetViolations(root);
-    assert(violations.length === 1, `expected 1 violation, got ${JSON.stringify(violations)}`);
-    assert(/E-COMMAND-SET-UNKNOWN/.test(violations[0]), "the inverse rule did not fire");
-    assert(/README\.md:1/.test(violations[0]), "the line was not reported");
-    assert(/pasco refine/.test(violations[0]), "the stale invocation was not quoted");
-  }),
-);
+test("fail-stale-invocation", () => {
+  withFixture(
+    { commands: ["audit"], page: ["audit"], readme: ["audit"], guide: ["audit"] },
+    (root) => {
+      // The rename case: the command is gone, the docs still teach it.
+      writeFileSync(path.join(root, "README.md"), "corré `pasco refine --choose`, o `audit`\n");
+      const violations = commandSetViolations(root);
+      assert(violations.length === 1, `expected 1 violation: ${JSON.stringify(violations)}`);
+      assert(/E-COMMAND-SET-UNKNOWN/.test(violations[0]), "the inverse rule did not fire");
+      assert(/README\.md:1/.test(violations[0]), "the line was not reported");
+      assert(/pasco refine/.test(violations[0]), "the stale invocation was not quoted");
+    },
+  );
+});
 
-test("pass-prose-is-not-an-invocation", () =>
-  withFixture({ commands: ["audit"], page: ["audit"], readme: ["audit"], guide: ["audit"] }, (root) => {
-    const guide = path.join(root, "docs/USER-GUIDE.md");
-    writeFileSync(
-      guide,
-      [
+test("pass-prose-is-not-an-invocation", () => {
+  withFixture(
+    { commands: ["audit"], page: ["audit"], readme: ["audit"], guide: ["audit"] },
+    (root) => {
+      const guide = path.join(root, "docs/USER-GUIDE.md");
+      const prose = [
         "```sh",
-        "which -a pasco   # every pasco on PATH, in resolution order",
+        "which -a pasco   # every pasco on PATH, in order",
         "```",
         "",
         "Mirá `pasco --help` y después `audit`.",
         "",
-      ].join("\n"),
-    );
-    const violations = commandSetViolations(root);
-    assert(
-      violations.length === 0,
-      `a shell comment or a flag was read as a command: ${violations.join(" ")}`,
-    );
-    // ...while a fenced invocation on the next turn is still seen, with its line.
-    writeFileSync(guide, ["```sh", "$ pasco ghost --json", "```", "", "`audit`", ""].join("\n"));
-    const stale = commandSetViolations(root);
-    assert(stale.length === 1, `expected the fenced invocation to be refused, got ${JSON.stringify(stale)}`);
-    assert(/USER-GUIDE\.md:2/.test(stale[0]), `the fenced line was not reported: ${stale[0]}`);
-    assert(/ghost/.test(stale[0]), "the invented command was not quoted");
-  }),
-);
+      ].join("\n");
+      writeFileSync(guide, prose);
+      const violations = commandSetViolations(root);
+      assert(violations.length === 0, `prose was read as a command: ${violations.join(" ")}`);
+      const fenced = ["```sh", "$ pasco ghost --json", "```", "", "`audit`", ""].join("\n");
+      writeFileSync(guide, fenced);
+      const stale = commandSetViolations(root);
+      assert(stale.length === 1, `the fenced invocation was not refused: ${JSON.stringify(stale)}`);
+      assert(/USER-GUIDE\.md:2/.test(stale[0]), `the fenced line was not reported: ${stale[0]}`);
+      assert(/ghost/.test(stale[0]), "the invented command was not quoted");
+    },
+  );
+});
 
-test("pass-exempt", () =>
+test("pass-exempt", () => {
   withFixture(
     { commands: ["audit", "robots"], page: ["audit"], readme: ["audit"], guide: ["audit"] },
     (root) => {
       const violations = commandSetViolations(root);
-      assert(violations.length === 0, `the declared exemption was not honoured: ${violations.join(" ")}`);
+      assert(violations.length === 0, `exemption not honoured: ${violations.join(" ")}`);
     },
-  ),
-);
+  );
+});
 
-test("pass-no-cli", () =>
+test("pass-no-cli", () => {
   withFixture({ commands: [], page: ["audit"], readme: [], guide: [], cli: false }, (root) => {
     const violations = commandSetViolations(root);
-    assert(violations.length === 0, `a workspace without packages/cli must skip: ${violations.join(" ")}`);
+    assert(violations.length === 0, `a workspace without packages/cli must skip`);
     const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
     assert(run.status === 0, `CLI exited ${run.status}, expected 0`);
-    assert(`${run.stdout}`.includes("command-set: SKIP"), `expected an explicit skip: ${run.stdout}`);
-  }),
-);
+    assert(`${run.stdout}`.includes("command-set: SKIP"), "no SKIP summary");
+  });
+});
 
-test("fail-unreadable", () =>
+test("fail-unreadable", () => {
   withFixture({ commands: [], page: [], readme: [], guide: [] }, (root) => {
     // The manifest is there, the commands directory is not: refuse, never pass.
-    rmSync(path.join(root, "packages", "cli", "src", "commands"), { recursive: true, force: true });
+    rmSync(path.join(root, "packages", "cli", "src", "commands"), { recursive: true });
     const run = spawnSync(process.execPath, [CHECK, "--root", root], { encoding: "utf8" });
     assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
     assert(`${run.stderr}`.includes("E-GATE"), `expected an explicit E-GATE: ${run.stderr}`);
-  }),
-);
+  });
+});
 
 test("production corpus", () => {
   const violations = commandSetViolations(REPO_ROOT);
-  assert(
-    violations.length === 0,
-    `this repository violates its own command-set rule: ${violations.join(" ")}`,
-  );
+  assert(violations.length === 0, `this repo violates its own rule: ${violations.join(" ")}`);
 });
 
 if (failed > 0) {

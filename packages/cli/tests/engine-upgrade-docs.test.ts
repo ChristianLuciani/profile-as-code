@@ -34,7 +34,8 @@ const REPO_DIR = join(__dirname, "..", "..");
 const SURFACES = ["docs/USER-GUIDE.md", "docs/START-HERE.md", "docs/SPEC.md"];
 
 /** An npm global install of the released CLI, however it is spelled. */
-const NPM_GLOBAL_LATEST = /\bnpm\s+(?:i|install|add)\s+(?:-g|--global)\s+@profile-as-code\/cli@latest/g;
+const NPM_GLOBAL_LATEST =
+  /\bnpm\s+(?:i|install|add)\s+(?:-g|--global)\s+@profile-as-code\/cli@latest/g;
 
 describe("the upgrade command is quoted verbatim where it is taught", () => {
   for (const file of SURFACES) {
