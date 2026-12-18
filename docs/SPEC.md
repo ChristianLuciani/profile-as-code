@@ -382,8 +382,8 @@ renderer, and a view living outside this repo such as the CV) resolves
 `PLATFORM_ICONS`, and the badge surfaces read that projection instead of keeping a table of
 their own. (`github-org` still keeps a curated table of its own — #511 reported that
 gap and did not migrate it. The reason is no longer missing data: every member row carries
-an icon except the five whose mark no accessible source ships (`hotmart`, `moltbook`,
-`nostr`, `skool`, `whop` — the set the coverage test pins, #575). But four of that table's
+an icon except a recorded set whose mark no accessible source ships — its single home is the
+coverage test (`packages/core/tests/platform-icons.test.ts`, #575), not this paragraph. But four of that table's
 values disagree with the registry's sourced ones, so migrating it changes rendered bytes,
 and #428 settled that trade the other way (operator verdict 2026-11-02: the curated set
 stays declared and pinned, and a generic fallback is deliberately not implemented). #575

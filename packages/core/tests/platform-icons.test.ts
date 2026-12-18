@@ -107,6 +107,29 @@ describe("icon coverage of the member rows (#575)", () => {
     expect([...uncovered].sort()).toEqual([...NO_SOURCED_MARK].sort());
   });
 
+  it("badges a backlog link target too — the registry row decides, not the schema enum", () => {
+    // The rule's scope is `PLATFORM_ICONS`, and that projection carries the four
+    // `identity` backlog rows as well (evidence F1 of the #575 review): `orcid`
+    // is not a member whose BODY this engine renders, and it still draws a badge.
+    expect(PLATFORM_ICONS.orcid).toBeDefined();
+    const profile = withLinks([
+      { platform: "orcid", url: "https://orcid.org/0000-0001-2345-6789" },
+    ]);
+    expect(linkIconFindings(profile)).toEqual([]);
+  });
+
+  it("warns for a registry row that carries no icon — a backlog row, not just an unknown name", () => {
+    // The other half of the same evidence: the warn set is NOT closed at the
+    // recorded member rows. `gofundme` is a real backlog row with no mark, and
+    // the rule has to name it exactly as it names `myspace`.
+    const findings = linkIconFindings(
+      withLinks([{ platform: "gofundme", url: "https://gofundme.com/f/x" }]),
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain('"gofundme"');
+    expect(findings[0]?.path).toBe("identity.links[0].platform");
+  });
+
   it("stays quiet for the channel the engine actually renders (github-org)", () => {
     // The dogfood's honest declaration: `github-org` is the member whose body
     // this engine renders, so THIS is the name that must not warn (#575).
