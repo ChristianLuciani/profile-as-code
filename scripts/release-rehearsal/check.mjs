@@ -1156,67 +1156,17 @@ function readTarball(file) {
  * — the verdict the self-test and the CLI share. `options.pack` is the seam for the
  * self-test (it can substitute a packer that fails); the CLI never passes it.
  */
-const COMMAND_DISPLAY_ALIAS = {
-  "skills-export": "skills:export",
-  "export-profile": "export profile",
-};
-// `robots` is not a standalone user command: it is the robots.txt artifact of
-// `pasco export ai-policy` (covered by that page token).
-const PAGE_EXEMPT_COMMANDS = new Set(["robots"]);
+/**
+ * The command set is its own gate now (`scripts/command-set`, issue #596): it
+ * runs on every PR in `ci.yml` — this workflow only triggers on release-shaped
+ * paths — and it checks BOTH directions, which the copy that lived here did not.
+ * One home, two callers: this re-export keeps the rehearsal's contract and its
+ * self-test reading the same function.
+ */
+import { commandSetViolations } from "../command-set/check.mjs";
 
-/** PAGE COMMAND SET (#531 pass 4): every shipped CLI command must appear in the
- *  landing page's `<code>` tokens. The version barrier does not parse command
- *  sets, and `pasco log` shipped in 0.6.0 undocumented on the page. */
-const COMMAND_SURFACES = [
-  { file: "site/index.html", kind: "code" }, // landing page: <code> tokens
-  { file: "README.md", kind: "md" }, // command section + tree: `code` spans
-  { file: "docs/USER-GUIDE.md", kind: "md" }, // --help command list
-];
-
-export function pageCommandSetViolations(root) {
-  // A minimal fixture without the CLI package has no command set to compare:
-  // skip (the real workspace always has packages/cli).
-  if (!existsSync(path.join(root, "packages", "cli", "package.json"))) return [];
-  const commandsDir = path.join(root, "packages", "cli", "src", "commands");
-  let files;
-  try {
-    files = readdirSync(commandsDir).filter((f) => f.endsWith(".ts"));
-  } catch (error) {
-    return [`E-REHEARSAL: unreadable ${commandsDir}: ${error.message}`];
-  }
-  const commands = files
-    .map((f) => f.replace(/\.ts$/, ""))
-    .filter((c) => !PAGE_EXEMPT_COMMANDS.has(c))
-    .map((c) => COMMAND_DISPLAY_ALIAS[c] ?? c);
-  const violations = [];
-  for (const surface of COMMAND_SURFACES) {
-    let text;
-    try {
-      text = readFileSync(path.join(root, surface.file), "utf8");
-    } catch (error) {
-      violations.push(`E-REHEARSAL: unreadable ${surface.file}: ${error.message}`);
-      continue;
-    }
-    const tokens =
-      surface.kind === "code"
-        ? [...text.matchAll(/<code>([^<]+)<\/code>/g)].map((m) => m[1].trim())
-        : [...text.matchAll(/`([^`\n]+)`/g)].map((m) => m[1].trim());
-    const missing = commands.filter(
-      (display) =>
-        !tokens.some((t) => {
-          const pattern = new RegExp(`\\b${display.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
-          return t === display || t.startsWith(`${display} `) || pattern.test(t);
-        }),
-    );
-    if (missing.length > 0) {
-      violations.push(
-        `E-REHEARSAL: ${surface.file} command set is missing shipped CLI commands: ${missing.join(", ")} ` +
-          "— add them in the SAME preparation commit (#531 pass 5: the runbook promises this gate covers the page AND the docs)",
-      );
-    }
-  }
-  return violations;
-}
+/** The historical name, kept so this workflow and its self-test share the gate. */
+export const pageCommandSetViolations = commandSetViolations;
 
 export async function check(root, options = {}) {
   const context = [`release rehearsal — workspace: ${path.resolve(root)}`, "publishes: nothing"];
@@ -1288,7 +1238,7 @@ export async function check(root, options = {}) {
       throw new GateError(`unreadable ${workflowPath}: ${error.message}`);
     }
     violations.push(...runtimeDependencyViolations(packages, workspaceNames));
-    violations.push(...pageCommandSetViolations(root));
+    violations.push(...commandSetViolations(root));
     const mechanism = workflowViolations(workflow);
     violations.push(...mechanism.violations);
     if (mechanism.order) {

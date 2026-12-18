@@ -181,6 +181,24 @@ jobs:
           node scripts/doc-claims/test.mjs
           node scripts/doc-claims/check.mjs
 
+      # Issue #596: the command set is a contract — the release ships it, the
+      # page advertises it, both on-ramps teach it — and the invariant used to
+      # live inside `release-rehearsal.yml`, which triggers on manifests and the
+      # lockfile but NOT on `packages/cli/src/**`. Adding a command file ran
+      # nothing: the command shipped undocumented with a green `ci`, and the
+      # gate only spoke up in the release PR. It also checked one direction
+      # (a surface teaching a command that no longer ships stayed green through a
+      # rename). Both rules run here now, before install, on every PR, over the
+      # same three surfaces — landing `<code>`, README, USER-GUIDE — and the
+      # inverse rule reads INVOCATIONS (inline code, `<code>`, a fence line that
+      # starts with `pasco`), so a fenced shell comment is not a command. Zero
+      # deps; the 10-case self-test proves every refusal first and then runs the
+      # gate against this repository. The rehearsal still calls the same module.
+      - name: CLI command set, both directions (offline, self-tested, #596)
+        run: |
+          node scripts/command-set/test.mjs
+          node scripts/command-set/check.mjs
+
       # Issue #201 / #277: the project page gate no longer runs here. The page now
       # links to documentation pages that are PROJECTED, not committed — so the
       # gate needs `site/docs/` to exist, which needs the workspace dependencies
