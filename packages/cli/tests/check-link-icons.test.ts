@@ -93,6 +93,7 @@ describe("pasco check — check/link-platform-icon (#511)", () => {
         "  - platform: github\n    url: https://github.com/elena",
         "  - platform: orcid\n    url: https://orcid.org/0000-0001-2345-6789",
         "  - platform: website\n    url: https://elena.example.com",
+        "  - platform: github-org\n    url: https://github.com/acme",
         "",
       ].join("\n"),
     );
