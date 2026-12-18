@@ -160,6 +160,27 @@ jobs:
           node scripts/spec-drefs/test.mjs
           node scripts/spec-drefs/check.mjs --check
 
+      # Issue #594: the release runbook makes every surface that STATES the
+      # shipped version part of the preparation, and the README was the one
+      # surface no gate read — `docs/ci-cd.md` §Preparing a release said so out
+      # loud ("the gate cannot catch it"), and the same defect shipped twice
+      # (#505, #531). The site barrier cannot close it: that gate reads the
+      # surfaces the PAGE publishes and runs after the workspace is built. This
+      # one reads every live document, before install: a canonical claim
+      # (`@profile-as-code/<pkg>@X.Y.Z`) must match the manifest it names, a
+      # claim naming a package nobody declares fails closed, and a declared
+      # on-ramp may not state a version other than the shipping one. Dated
+      # records are out BY CLASS (AGENTS rule 8) and, inside the corpus, by a
+      # `registry.json` entry carrying a reason and a removal TRIGGER — one FILE
+      # at a time, never by phrase. Zero deps, so it runs before `pnpm install`;
+      # the fixture self-test proves every refusal first, runs one tree through
+      # the NO-INDEX fallback (the enumeration a review caught skipping the class
+      # filter), and closes with the git-index enumeration against this repo.
+      - name: Live documentation version claims (offline, self-tested, #594)
+        run: |
+          node scripts/doc-claims/test.mjs
+          node scripts/doc-claims/check.mjs
+
       # Issue #201 / #277: the project page gate no longer runs here. The page now
       # links to documentation pages that are PROJECTED, not committed — so the
       # gate needs `site/docs/` to exist, which needs the workspace dependencies

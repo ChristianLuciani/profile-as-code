@@ -1,0 +1,1 @@
+- first publish: `@profile-as-code/cli@0.1.0`

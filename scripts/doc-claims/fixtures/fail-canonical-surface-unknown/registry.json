@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [
+    {
+      "path": "vendor/note.md",
+      "reason": "fixture: outside the live-document corpus",
+      "trigger": "fixture"
+    }
+  ],
+  "records": []
+}

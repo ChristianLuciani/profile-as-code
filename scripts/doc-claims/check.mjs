@@ -1,0 +1,523 @@
+#!/usr/bin/env node
+/**
+ * Live documentation version-claim gate.
+ *
+ * The release runbook ships a version to npm, a GitHub Release and the project
+ * page, and every surface that STATES that version is a claim the release must
+ * keep true (`docs/ci-cd.md` §Preparing a release). Two classes of that claim
+ * escaped the existing gates:
+ *
+ *   - `README.md` states the CLI version — three times — in forms no gate
+ *     parsed (`la \`0.6.0\``, `(v0.6.0)` twice). The preparation swept it BY
+ *     HAND, and the runbook says so out loud: the README sits outside the
+ *     version barrier's `DOCS`/`LANDINGS` list, "so the gate cannot catch it"
+ *     (#505 and #531 are the same defect twice).
+ *   - a canonical claim (`@profile-as-code/<pkg>@X.Y.Z`) in any other live
+ *     document was checked only by the site barrier, which reads the documents
+ *     PROJECTED into the page. A live document outside that projection was
+ *     unchecked, and the classification "this claim is history" lived in prose.
+ *
+ * The site barrier (`scripts/site-check/version-check.mjs`) keeps its own job:
+ * the surfaces the page PUBLISHES from the released commit. It cannot do this
+ * one — it runs after the workspace is installed and built, while this gate is
+ * a zero-dependency step that runs BEFORE `pnpm install`, on every pull
+ * request. The two are defense-in-depth, not duplicates, on the same reasoning
+ * `docs/ci-cd.md` already gives for the schema self-test and the node gate.
+ *
+ *   R1 — a canonical claim must match the manifest it names. Corpus-wide over
+ *        the live documentation areas (the `scripts/link-check` scope), so a
+ *        claim added anywhere is enforced by default. A claim naming a package
+ *        the workspace does not carry is `E-DOC-CLAIM-UNKNOWN` — fail closed,
+ *        because a claim nobody can resolve is a claim without a source.
+ *   R2 — a declared ON-RAMP surface must not state a version that is not the
+ *        one shipping. This is the rule that closes the README hole: a bare
+ *        `0.4.0`/`v0.4.0` there is invisible to R1 and would ship stale. A
+ *        bare version that EQUALS the current one is tolerated — the gate
+ *        locks the present, it does not demand a prose rewrite of a
+ *        user-facing on-ramp — and the failure message teaches the canonical
+ *        form to write instead. `registry.json` is the ratchet: a surface
+ *        enters it when it starts stating the version and leaves it when the
+ *        claim leaves the surface.
+ *
+ * R2 reads FENCED content too, on purpose: a version inside a code block is
+ * still a version a reader executes or copies. The README's tree diagram is a
+ * fence and its comment is exactly where the claim went stale (#594), so a rule
+ * that skipped fences would have missed the defect it was written for.
+ *
+ * Out of scope BY CLASS (AGENTS rule 8): `CHANGELOG.md`, `docs/research/` and
+ * `docs/build/` are dated records — history is not rewritten, so a version
+ * there is evidence, not a live pointer. Inside the corpus, a document whose
+ * claims are dated BY NATURE is declared in `registry.json` `records` with a
+ * reason and a removal TRIGGER, one FILE at a time — never by phrase, never by
+ * directory prefix — and an entry that suppresses nothing warns
+ * (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. That registry is
+ * the point of the gate: it turns the implicit "we know those are history" into
+ * reviewable data, and a reviewer can challenge an entry.
+ *
+ * Zero dependencies, `node >=22` — runs on a fresh checkout before any install.
+ * A file or a registry shape the gate cannot read is an explicit failure
+ * (`E-GATE`), never a silent pass. Output is one line per finding:
+ *
+ *   E-DOC-CLAIM-STALE  docs/example.md:12  claims @profile-as-code/cli@0.4.0, packages/cli/package.json says 0.6.0
+ *
+ * Usage:
+ *   node scripts/doc-claims/check.mjs [--root <dir>] [--registry <file>] [--walk]
+ *
+ * The enumeration is the git index by default (the census is a function of the
+ * commit, `scripts/link-check` #442); `--walk` forces the filesystem walk, and
+ * the walk is also the ONLY fallback when there is no index to read. A fixture
+ * tree is untracked until the commit that lands it, so an index read there would
+ * verify NOTHING and pass in void (the ghost fixture `scripts/agnostic-check/test.mjs`
+ * guards against) — the self-test therefore passes `--walk` for the fixtures, and
+ * also runs one tree WITHOUT it, from a copy outside the repository, to exercise
+ * the fallback a review caught skipping the class filter (PR #595 F2).
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const DEFAULT_REGISTRY = path.join(HERE, "registry.json");
+
+/** Configuration/shape error: the gate cannot verify what it was asked to verify. */
+export class GateError extends Error {}
+
+const RULES = {
+  stale: "E-DOC-CLAIM-STALE",
+  form: "E-DOC-CLAIM-FORM",
+  unknown: "E-DOC-CLAIM-UNKNOWN",
+  registryInvalid: "E-REGISTRY-INVALID",
+  registryUnused: "W-REGISTRY-UNUSED",
+  gate: "E-GATE",
+};
+
+/** The package an on-ramp describes: R2's reference version. */
+const CLAIM_PACKAGE = "@profile-as-code/cli";
+
+/**
+ * The live-document corpus, identical in extent to `scripts/link-check` SCOPE
+ * (#149): the two gates must agree on what "a live document" is, or a surface
+ * one of them enforces reads as out of scope to the other.
+ */
+const SCOPE = [
+  /^[^/]+\.md$/, // root: README, CONTRIBUTING, AGENTS, GOVERNANCE, SECURITY, CODE_OF_CONDUCT, CHANGELOG
+  /^docs\/.+\.md$/,
+  /^schema\/.+\.md$/,
+  /^skills\/.+\.md$/,
+  /^templates\/.+\.md$/,
+  /^packages\/[^/]+\/README\.md$/,
+  /^packages\/renderers\/[^/]+\/README\.md$/,
+];
+
+/** AGENTS rule 8 dated records: out of scope by class, never by silence. */
+const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//, /^docs\/build\//];
+
+/** Directories never descended into: VCS, installs, build output, worktrees. */
+const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
+
+/** A canonical claim: the one form the gate can resolve to a manifest. */
+const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/g;
+
+/**
+ * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
+ * alone. Anchored on both sides so a path segment, a dotted quad or a section
+ * number (`§2.2.1`) is not mistaken for one.
+ */
+const BARE = /(?<![\w.@/§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w.-])/g;
+
+/** Registry keys: anything else is a typo the gate refuses to read past. */
+const ENTRY_KEYS = new Set(["path", "reason", "trigger"]);
+
+function readJson(file, what) {
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    throw new GateError(`${RULES.gate}: cannot read ${what} at ${file}: ${error.message}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new GateError(`${RULES.gate}: ${what} at ${file} is not JSON: ${error.message}`);
+  }
+}
+
+const isString = (value) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * The registry: `canonicalSurfaces` (R2) and `records` (the dated-by-nature
+ * files R1 does not enforce). Every entry carries a reason AND a removal
+ * trigger, exactly like `scripts/link-check/allowlist.json` and
+ * `scripts/agnostic-check/allowlist.json`: an exemption without a stated exit
+ * cannot be reviewed, only obeyed.
+ */
+function loadRegistry(file) {
+  const data = readJson(file, "the claim registry");
+  if (data === null || typeof data !== "object" || Array.isArray(data)) {
+    throw new GateError(`${RULES.registryInvalid}: ${file} must be a JSON object`);
+  }
+  for (const key of Object.keys(data)) {
+    if (key !== "canonicalSurfaces" && key !== "records") {
+      throw new GateError(
+        `${RULES.registryInvalid}: unknown registry key ${JSON.stringify(key)} (expected "canonicalSurfaces" or "records")`,
+      );
+    }
+  }
+  const lists = { canonicalSurfaces: [], records: [] };
+  for (const key of Object.keys(lists)) {
+    const entries = data[key] ?? [];
+    if (!Array.isArray(entries)) {
+      throw new GateError(`${RULES.registryInvalid}: "${key}" must be an array`);
+    }
+    for (const entry of entries) {
+      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+        throw new GateError(`${RULES.registryInvalid}: "${key}" carries a non-object entry`);
+      }
+      for (const entryKey of Object.keys(entry)) {
+        if (!ENTRY_KEYS.has(entryKey)) {
+          throw new GateError(
+            `${RULES.registryInvalid}: "${key}" entry carries unknown key ${JSON.stringify(entryKey)} (expected path, reason, trigger)`,
+          );
+        }
+      }
+      for (const required of ["path", "reason", "trigger"]) {
+        if (!isString(entry[required])) {
+          throw new GateError(
+            `${RULES.registryInvalid}: "${key}" entry ${JSON.stringify(entry.path ?? "")} needs a non-empty "${required}"`,
+          );
+        }
+      }
+      if (path.isAbsolute(entry.path) || entry.path.split("/").includes("..")) {
+        throw new GateError(
+          `${RULES.registryInvalid}: "${key}" path ${JSON.stringify(entry.path)} must be repo-relative and stay inside the repo`,
+        );
+      }
+      lists[key].push({ path: entry.path, reason: entry.reason, trigger: entry.trigger, hits: 0 });
+    }
+  }
+  const seen = new Set();
+  for (const key of Object.keys(lists)) {
+    for (const entry of lists[key]) {
+      if (seen.has(entry.path)) {
+        throw new GateError(
+          `${RULES.registryInvalid}: ${JSON.stringify(entry.path)} is declared twice — a path is either a canonical surface or a dated record, never both`,
+        );
+      }
+      seen.add(entry.path);
+    }
+  }
+  return lists;
+}
+
+/**
+ * Every workspace manifest that declares a claimable package. Read from the
+ * manifests, not from a typed table: a version the gate compares against must
+ * come from the same file the publish reads.
+ */
+function manifestVersions(root) {
+  const versions = new Map();
+  for (const base of [path.join(root, "packages"), path.join(root, "packages", "renderers")]) {
+    if (!existsSync(base)) continue;
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const manifest = path.join(base, entry.name, "package.json");
+      if (!existsSync(manifest)) continue;
+      const pkg = readJson(manifest, "a package manifest");
+      if (!isString(pkg.name) || !isString(pkg.version)) continue;
+      if (!pkg.name.startsWith("@profile-as-code/")) continue;
+      const file = path.relative(root, manifest).split(path.sep).join("/");
+      versions.set(pkg.name, { version: pkg.version, file });
+    }
+  }
+  return versions;
+}
+
+/**
+ * Every Markdown file the git index carries: the census is a function of the
+ * commit, not of the machine (the `scripts/link-check` reasoning, #442).
+ *
+ * `null` means there is no index to read — not a checkout, or no `git` on this
+ * machine — and the walk is then the only enumeration available. Every OTHER
+ * failure is an explicit `E-GATE`: an enumeration that quietly returned an
+ * empty list would pass in void, which is the one thing this file promises
+ * never to do.
+ */
+function trackedMarkdown(root) {
+  try {
+    const out = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.md"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return out.split("\0").filter(Boolean);
+  } catch (error) {
+    const stderr = typeof error.stderr === "string" ? error.stderr : "";
+    if (error.code === "ENOENT" || /not a git repository|not a git dir/i.test(stderr)) {
+      return null;
+    }
+    throw new GateError(
+      `${RULES.gate}: cannot enumerate ${root} through the git index: ${error.message.trim()}`,
+    );
+  }
+}
+
+/** Every Markdown file under `root`, sorted: the walk for a tree outside version control. */
+function walkMarkdown(dir, root, acc = []) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    throw new GateError(`${RULES.gate}: cannot read directory ${dir}: ${error.message}`);
+  }
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    let isDir = entry.isDirectory();
+    if (!isDir && entry.isSymbolicLink()) {
+      try {
+        isDir = statSync(full).isDirectory();
+      } catch {
+        isDir = false;
+      }
+    }
+    if (isDir) walkMarkdown(full, root, acc);
+    else if (entry.name.endsWith(".md")) {
+      acc.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  }
+  return acc;
+}
+
+const inScope = (rel) => SCOPE.some((pattern) => pattern.test(rel));
+const isDatedRecord = (rel) => DATED_RECORD.some((pattern) => pattern.test(rel));
+
+/**
+ * The corpus: in scope, and not a dated record by class. BOTH enumerations run
+ * the SAME filter — a fallback that skipped it turned `CHANGELOG.md` and the
+ * dated records back into live documents (80 documents instead of 73, PR #595
+ * review F2), so the shape that allowed it is gone: the enumeration only picks
+ * files, one predicate classifies them.
+ */
+function corpus(root, walk) {
+  const enumerated = walk ? null : trackedMarkdown(root);
+  const files = enumerated ?? walkMarkdown(root, root);
+  return files.filter((rel) => inScope(rel) && !isDatedRecord(rel)).sort();
+}
+
+function readDocument(root, rel) {
+  try {
+    return readFileSync(path.join(root, rel), "utf8");
+  } catch (error) {
+    throw new GateError(`${RULES.gate}: cannot read ${rel}: ${error.message}`);
+  }
+}
+
+/**
+ * Both rules over one document. `lines` keep the 1-based number the reader
+ * sees, so a finding points at the sentence to fix.
+ */
+function inspect({ rel, text, versions, cliVersion, canonical, record, findings }) {
+  const lines = text.split("\n");
+  const counts = { claims: 0, suppressed: 0 };
+  for (const [index, line] of lines.entries()) {
+    let stripped = line;
+    for (const match of line.matchAll(CLAIM)) {
+      const [, name, version] = match;
+      const packageName = `@profile-as-code/${name}`;
+      stripped = stripped.replace(match[0], " ");
+      if (record) {
+        counts.suppressed += 1;
+        continue;
+      }
+      const expected = versions.get(packageName);
+      if (expected === undefined) {
+        findings.push({
+          code: RULES.unknown,
+          file: rel,
+          line: index + 1,
+          message: `claims ${match[0]}, but no workspace manifest declares ${packageName} — a claim nobody can resolve is a claim without a source`,
+        });
+        continue;
+      }
+      counts.claims += 1;
+      if (version !== expected.version) {
+        findings.push({
+          code: RULES.stale,
+          file: rel,
+          line: index + 1,
+          message: `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim, or state a historical version without the package prefix`,
+        });
+      }
+    }
+    if (!canonical) continue;
+    for (const match of stripped.matchAll(BARE)) {
+      if (match[1] === cliVersion) continue;
+      findings.push({
+        code: RULES.form,
+        file: rel,
+        line: index + 1,
+        message: `states ${match[0]}, but ${CLAIM_PACKAGE} is ${cliVersion} — write \`${CLAIM_PACKAGE}@${cliVersion}\`, and move the older version to a dated record`,
+      });
+    }
+  }
+  return counts;
+}
+
+export function check(options = {}) {
+  const root = path.resolve(options.root ?? REPO_ROOT);
+  const registry = loadRegistry(options.registryPath ?? DEFAULT_REGISTRY);
+  const versions = manifestVersions(root);
+  const cliVersion = versions.get(CLAIM_PACKAGE)?.version;
+  if (cliVersion === undefined) {
+    throw new GateError(
+      `${RULES.gate}: no manifest for ${CLAIM_PACKAGE} under ${path.join(root, "packages")}/ — the on-ramp rule has no reference version`,
+    );
+  }
+
+  const files = corpus(root, options.walk === true);
+  const messages = [];
+  const warnings = [];
+  const findings = [];
+  const counters = { claims: 0, suppressed: 0 };
+
+  const canonicalPaths = new Set(registry.canonicalSurfaces.map((entry) => entry.path));
+  const recordPaths = new Set(registry.records.map((entry) => entry.path));
+
+  for (const entry of [...registry.canonicalSurfaces, ...registry.records]) {
+    const list = recordPaths.has(entry.path) ? "records" : "canonicalSurfaces";
+    if (!files.includes(entry.path)) {
+      throw new GateError(
+        `${RULES.registryInvalid}: "${list}" entry ${JSON.stringify(entry.path)} is not a live document in this corpus (a dated record by class needs no entry) — the gate would verify nothing`,
+      );
+    }
+  }
+
+  for (const rel of files) {
+    const record = registry.records.find((candidate) => candidate.path === rel);
+    const counts = inspect({
+      rel,
+      text: readDocument(root, rel),
+      versions,
+      cliVersion,
+      canonical: canonicalPaths.has(rel),
+      record: record !== undefined,
+      findings,
+    });
+    counters.claims += counts.claims;
+    counters.suppressed += counts.suppressed;
+    if (record !== undefined) record.hits += counts.suppressed;
+  }
+
+  for (const entry of registry.records) {
+    if (entry.hits === 0) {
+      const warning = `${RULES.registryUnused}: "records" entry ${JSON.stringify(entry.path)} suppresses no claim — remove it or fix its path`;
+      warnings.push(warning);
+      messages.push(warning);
+    }
+  }
+
+  findings.sort((a, b) => {
+    if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+    if (a.line !== b.line) return a.line - b.line;
+    return a.code.localeCompare(b.code);
+  });
+  for (const finding of findings) {
+    messages.push(`${finding.code}  ${finding.file}:${finding.line}  ${finding.message}`);
+  }
+
+  const status = findings.length === 0 ? "pass" : "fail";
+  // Composed without a conditional expression: the summary is one of the few
+  // places a formatter rewrite can silently change the output the fixtures pin.
+  const surfaces = [`${registry.canonicalSurfaces.length} canonical surface(s)`];
+  if (registry.records.length > 0) surfaces.push(`${registry.records.length} dated record(s)`);
+  const surfacesNote = surfaces.join(", ");
+  if (status === "pass") {
+    messages.push(
+      `doc-claims: PASS — ${counters.claims} claim(s) match their manifests in ${files.length} live document(s) (${surfacesNote}; ${counters.suppressed} suppressed)`,
+    );
+  } else {
+    const hitFiles = new Set(findings.map((finding) => finding.file)).size;
+    messages.push(
+      `doc-claims: FAIL — ${findings.length} finding(s) in ${hitFiles} file(s) (${surfacesNote}; ${counters.suppressed} suppressed)`,
+    );
+  }
+  return {
+    status,
+    messages,
+    findings,
+    warnings,
+    claims: counters.claims,
+    suppressed: counters.suppressed,
+  };
+}
+
+function parseArgs(argv) {
+  const options = { root: undefined, registryPath: DEFAULT_REGISTRY, walk: false };
+  const flags = new Map([
+    ["--root", "root"],
+    ["--registry", "registryPath"],
+  ]);
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index];
+    if (flag === "--walk") {
+      options.walk = true;
+      continue;
+    }
+    const key = flags.get(flag);
+    if (!key) {
+      throw new GateError(
+        `unknown argument ${JSON.stringify(flag)} (usage: check.mjs [--root <dir>] [--registry <file>] [--walk])`,
+      );
+    }
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith("--")) {
+      throw new GateError(`${flag} needs a value`);
+    }
+    options[key] = value;
+    index += 1;
+  }
+  return options;
+}
+
+function main() {
+  let result;
+  try {
+    result = check(parseArgs(process.argv.slice(2)));
+  } catch (error) {
+    if (error instanceof GateError) {
+      const message = error.message.startsWith("E-")
+        ? error.message
+        : `${RULES.gate}: ${error.message}`;
+      console.error(message);
+      process.exit(1);
+    }
+    throw error;
+  }
+  for (const message of result.messages) console.log(message);
+  process.exit(result.status === "pass" ? 0 : 1);
+}
+
+/**
+ * Direct-execution guard. `import.meta.url` is the REALPATH of this module;
+ * `process.argv[1]` is whatever path invoked it — on a machine where the
+ * invocation path crosses a symlink (/tmp is one on macOS), comparing the two
+ * as-is never matches and the CLI silently no-ops (a fail-open).
+ */
+function isMain() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  let resolved = entry;
+  try {
+    resolved = realpathSync(entry);
+  } catch {
+    // unresolvable path — compare as-is rather than fail closed on a probe
+  }
+  return import.meta.url === pathToFileURL(resolved).href;
+}
+
+if (isMain()) {
+  main();
+}
