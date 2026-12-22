@@ -2042,6 +2042,41 @@ viewer (an access-control product the offline engine cannot authorize); read-tim
 keys (a consumer outside the engine cannot hold one; it would make the bundle
 non-portable); delete-on-revoke (the consumer's copy is already out).
 
+### 7.13 `pasco validate` — the refusal contract (issue #569)
+
+A schema refusal is a contract surface: it names the remedy, not only the
+violation. Every violation carries `{ path, message, hint?, expected?, actual? }`
+— stable `path`, human `message`, optional additive `hint`, and the structural
+`expected`/`actual` a `--json` consumer reads instead of parsing prose. The
+human line renders `  <path>: <message> — <hint>` when a hint exists. The
+verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
+(D12).
+
+- **Enum refusals name ONE nearest value, never the list.** The suggestion is
+  deterministic, offline and case-insensitive: it fires only when the typed
+  value is a case-insensitive prefix of a candidate (a truncated slug —
+  `github` → `github-org`) or within edit distance 2 of a value of at least 4
+  characters (the typo zone — `linkedn` → `linkedin`); ties break by enum
+  order. Short or unrelated values get no suggestion (`whatsapp`, `fb`).
+  Enums above 8 values never dump inline — the full list travels in `--json`
+  `expected` and, once #568 lands, a hint may point at `pasco contract <path>`
+  (one pointer, not a paragraph); smaller enums keep their inline list. Pinned
+  message: `Invalid option: "github" is not one of the declared values` with
+  hint `did you mean "github-org"?`.
+- **Length refusals name both numbers**: `Too big: 179 > 160 characters`
+  (`expected` = the limit, `actual` = the measured length).
+- **A bounded remedy table — no guessing.** Every row keys on the violation
+  path plus the actual value and names a field the contract already declares:
+  `identity.links[].url` with a `mailto:` scheme → hint
+  `use identity.email (a contact address is a field, not a link)`;
+  `socialHandles[].platform` in a `brand` workspace carrying
+  `github`/`linkedin`/`instagram` → hint naming `github-org`/`linkedin-page`/
+  `instagram-standalone` (the platform enum is shared across flavors, D16 —
+  `linkedin` and `instagram` validate today, so those rows arm only when a
+  violation actually carries the value).
+- Tests pin the messages verbatim: they are the contract of a refusal, so a
+  wording change is a deliberate SPEC edit, never a side effect.
+
 ## 8. GEO as a cross-cutting layer
 
 **Epistemic status of the number (#433).** `geoCheck` returns an **index**, not a

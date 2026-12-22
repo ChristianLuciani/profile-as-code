@@ -157,6 +157,7 @@ export {
   trackableUnits,
   untrackedRows,
 } from "./ledger.js";
+export type { SchemaIssue } from "./load.js";
 export {
   FACTS_DIR,
   factsDir,

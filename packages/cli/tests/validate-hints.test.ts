@@ -1,0 +1,125 @@
+/**
+ * The refusal contract on the `pasco validate` surface (#569, SPEC §7.13):
+ * human lines render `  <path>: <message> — <hint>` and `--json` carries
+ * `{ path, message, hint?, expected?, actual? }` so a consumer never parses
+ * prose. The violation lines are pinned VERBATIM.
+ */
+
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const CLI = join(__dirname, "..", "dist", "index.js");
+
+const tempDirs: string[] = [];
+afterAll(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+function workspace(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "pasco-validate-hints-"));
+  tempDirs.push(dir);
+  const facts = join(dir, "facts");
+  mkdirSync(facts, { recursive: true });
+  for (const [name, body] of Object.entries(files)) {
+    writeFileSync(join(facts, name), body, "utf8");
+  }
+  return dir;
+}
+
+interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+function run(args: string[]): RunResult {
+  const res = spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", timeout: 15_000 });
+  if (res.error !== undefined) throw res.error;
+  return { code: res.status ?? -1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+}
+
+const LONG_DEFINITION = `definition:\n  en: "${"a".repeat(179)}"\n`;
+
+describe("pasco validate renders the refusal contract (#569)", () => {
+  it("pins the three human lines verbatim in a brand workspace", () => {
+    const dir = workspace({
+      "flavor.yaml": "brand\n",
+      "identity.yaml": `name: X\n${LONG_DEFINITION}links:\n  - url: "mailto:x@example.com"\n`,
+      "socialHandles.yaml": "- platform: github\n  handle: h\n  status: claimed\n",
+    });
+    const res = run(["validate", "--workspace", dir]);
+    expect(res.code).toBe(1);
+    expect(res.stderr.startsWith("pasco validate: schema validation failed")).toBe(true);
+    expect(res.stderr).toContain(
+      '  socialHandles.0.platform: Invalid option: "github" is not one of the declared values — use "github-org" (a brand workspace declares the org/page surface)\n',
+    );
+    expect(res.stderr).toContain(
+      "  identity.links.0.url: Invalid string: must match pattern /^https?:\\/\\// — use identity.email (a contact address is a field, not a link)\n",
+    );
+    expect(res.stderr).toContain("  identity.definition.en: Too big: 179 > 160 characters\n");
+  });
+
+  it("carries hint/expected/actual in --json so a consumer never parses prose", () => {
+    const dir = workspace({
+      "identity.yaml": `name: X\n${LONG_DEFINITION}`,
+      "socialHandles.yaml": "- platform: github\n  handle: h\n  status: claimed\n",
+    });
+    const res = run(["validate", "--json", "--workspace", dir]);
+    expect(res.code).toBe(1);
+    const envelope = JSON.parse(res.stdout) as {
+      ok: boolean;
+      error: {
+        kind: string;
+        violations: {
+          path: string;
+          message: string;
+          hint?: string;
+          expected?: unknown;
+          actual?: unknown;
+        }[];
+      };
+    };
+    expect(envelope.ok).toBe(false);
+    expect(envelope.error.kind).toBe("schema");
+    const platform = envelope.error.violations.find((v) => v.path === "socialHandles.0.platform");
+    expect(platform?.message).toBe('Invalid option: "github" is not one of the declared values');
+    expect(platform?.hint).toBe('did you mean "github-org"?');
+    expect(platform?.actual).toBe("github");
+    expect(Array.isArray(platform?.expected)).toBe(true);
+    expect(platform?.expected).toContain("github-org");
+    // the prose never carries the suggestion — the consumer reads `hint`
+    expect(platform?.message).not.toContain("did you mean");
+    const definition = envelope.error.violations.find((v) => v.path === "identity.definition.en");
+    expect(definition?.message).toBe("Too big: 179 > 160 characters");
+    expect(definition?.expected).toBe(160);
+    expect(definition?.actual).toBe(179);
+  });
+
+  it("renders the person-flavor did-you-mean line and no hint for unrelated values", () => {
+    const github = workspace({
+      "identity.yaml": "name: X\n",
+      "socialHandles.yaml": "- platform: github\n  handle: h\n  status: claimed\n",
+    });
+    const res = run(["validate", "--workspace", github]);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain(
+      '  socialHandles.0.platform: Invalid option: "github" is not one of the declared values — did you mean "github-org"?\n',
+    );
+
+    const whatsapp = workspace({
+      "identity.yaml": "name: X\n",
+      "socialHandles.yaml": "- platform: whatsapp\n  handle: h\n  status: claimed\n",
+    });
+    const res2 = run(["validate", "--workspace", whatsapp]);
+    expect(res2.code).toBe(1);
+    expect(res2.stderr).toContain(
+      '  socialHandles.0.platform: Invalid option: "whatsapp" is not one of the declared values\n',
+    );
+    expect(res2.stderr).not.toContain("did you mean");
+  });
+});

@@ -1,0 +1,221 @@
+/**
+ * The refusal contract (#569, SPEC §7.13): a schema violation names the remedy.
+ * The messages below are pinned VERBATIM — they are the contract of a refusal,
+ * so a wording change must be a deliberate SPEC edit, never a side effect.
+ */
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  BRAND_PLATFORM_REMEDY,
+  load,
+  nearestEnumValue,
+  remedyHint,
+  SchemaValidationError,
+  validateProfile,
+} from "../src/load.js";
+
+function violationsOf(value: unknown) {
+  try {
+    validateProfile(value);
+  } catch (error) {
+    if (error instanceof SchemaValidationError) return error.issues;
+    throw error;
+  }
+  throw new Error("expected validateProfile to throw a SchemaValidationError");
+}
+
+describe("enum refusals name ONE nearest value, never the list (#569)", () => {
+  it("pins the github → github-org refusal verbatim (default/person flavor)", () => {
+    const issues = violationsOf({
+      identity: { name: "X" },
+      socialHandles: [{ platform: "github", handle: "h", status: "claimed" }],
+    });
+    expect(issues).toHaveLength(1);
+    const issue = issues[0]!;
+    expect(issue.path).toBe("socialHandles.0.platform");
+    expect(issue.message).toBe('Invalid option: "github" is not one of the declared values');
+    expect(issue.hint).toBe('did you mean "github-org"?');
+    expect(issue.actual).toBe("github");
+    // The full list travels structurally in `expected` — never inline.
+    expect(issue.message).not.toContain("github-readme");
+    expect(Array.isArray(issue.expected)).toBe(true);
+    expect(issue.expected).toContain("github-org");
+    expect(issue.expected).not.toContain("github");
+  });
+
+  it("is case-insensitive: GitHub suggests github-org too", () => {
+    const issues = violationsOf({
+      identity: { name: "X" },
+      socialHandles: [{ platform: "GitHub", handle: "h", status: "claimed" }],
+    });
+    expect(issues[0]?.hint).toBe('did you mean "github-org"?');
+  });
+
+  it("names the brand remedy verbatim in a brand workspace", () => {
+    const issues = violationsOf({
+      flavor: "brand",
+      identity: { name: "X" },
+      socialHandles: [{ platform: "github", handle: "h", status: "claimed" }],
+    });
+    expect(issues[0]?.message).toBe('Invalid option: "github" is not one of the declared values');
+    expect(issues[0]?.hint).toBe(
+      'use "github-org" (a brand workspace declares the org/page surface)',
+    );
+  });
+
+  it("gives NO suggestion for an unrelated value — and still no inline dump", () => {
+    const issues = violationsOf({
+      identity: { name: "X" },
+      socialHandles: [{ platform: "whatsapp", handle: "h", status: "claimed" }],
+    });
+    expect(issues[0]?.message).toBe('Invalid option: "whatsapp" is not one of the declared values');
+    expect(issues[0]?.hint).toBeUndefined();
+    expect(Array.isArray(issues[0]?.expected)).toBe(true);
+  });
+
+  it("keeps the inline list for small enums and still suggests a typo", () => {
+    const typo = violationsOf({
+      identity: { name: "X", links: [{ url: "https://example.com", role: "identty" }] },
+    });
+    expect(typo[0]?.path).toBe("identity.links.0.role");
+    expect(typo[0]?.message).toBe(
+      'Invalid option: expected one of "identity"|"realization"|"aggregator"',
+    );
+    expect(typo[0]?.hint).toBe('did you mean "identity"?');
+    const far = violationsOf({
+      identity: { name: "X", links: [{ url: "https://example.com", role: "owner" }] },
+    });
+    expect(far[0]?.hint).toBeUndefined();
+    expect(far[0]?.message).toContain('"identity"|"realization"|"aggregator"');
+  });
+});
+
+describe("length refusals name both numbers (#569)", () => {
+  it("pins the 179 > 160 definition refusal verbatim", () => {
+    const issues = violationsOf({
+      identity: { name: "X", definition: { en: "a".repeat(179) } },
+    });
+    expect(issues).toHaveLength(1);
+    const issue = issues[0]!;
+    expect(issue.path).toBe("identity.definition.en");
+    expect(issue.message).toBe("Too big: 179 > 160 characters");
+    expect(issue.expected).toBe(160);
+    expect(issue.actual).toBe(179);
+    expect(issue.hint).toBeUndefined();
+  });
+
+  it("pins the too-small refusal verbatim", () => {
+    const issues = violationsOf({ identity: { name: "" } });
+    expect(issues[0]?.path).toBe("identity.name");
+    expect(issues[0]?.message).toBe("Too small: 0 < 1 characters");
+    expect(issues[0]?.expected).toBe(1);
+    expect(issues[0]?.actual).toBe(0);
+  });
+
+  it("names both numbers per language value", () => {
+    const issues = violationsOf({
+      identity: { name: "X", definition: { en: "ok", es: "b".repeat(200) } },
+    });
+    const es = issues.find((i) => i.path === "identity.definition.es");
+    expect(es?.message).toBe("Too big: 200 > 160 characters");
+    expect(es?.expected).toBe(160);
+    expect(es?.actual).toBe(200);
+  });
+});
+
+describe("the bounded remedy table (#569)", () => {
+  it("pins the mailto: → identity.email refusal verbatim", () => {
+    const issues = violationsOf({
+      identity: { name: "X", links: [{ url: "mailto:x@example.com" }] },
+    });
+    expect(issues).toHaveLength(1);
+    const issue = issues[0]!;
+    expect(issue.path).toBe("identity.links.0.url");
+    expect(issue.message).toBe("Invalid string: must match pattern /^https?:\\/\\//");
+    expect(issue.hint).toBe("use identity.email (a contact address is a field, not a link)");
+    expect(issue.expected).toBe("/^https?:\\/\\//");
+    expect(issue.actual).toBe("mailto:x@example.com");
+  });
+
+  it("pins the table rows directly — bounded, no guessing", () => {
+    expect(remedyHint("identity.links.2.url", "mailto:a@b.c", undefined)).toBe(
+      "use identity.email (a contact address is a field, not a link)",
+    );
+    expect(remedyHint("identity.links.2.url", "https://example.com", undefined)).toBeNull();
+    expect(remedyHint("socialHandles.0.platform", "github", "brand")).toBe(
+      'use "github-org" (a brand workspace declares the org/page surface)',
+    );
+    expect(remedyHint("socialHandles.0.platform", "linkedin", "brand")).toBe(
+      'use "linkedin-page" (a brand workspace declares the org/page surface)',
+    );
+    expect(remedyHint("socialHandles.0.platform", "instagram", "brand")).toBe(
+      'use "instagram-standalone" (a brand workspace declares the org/page surface)',
+    );
+    // person flavor (or absent): the brand rows do not fire
+    expect(remedyHint("socialHandles.0.platform", "github", "person")).toBeNull();
+    expect(remedyHint("socialHandles.0.platform", "github", undefined)).toBeNull();
+    // non-string actuals never fire
+    expect(remedyHint("identity.links.0.url", 42, "brand")).toBeNull();
+    expect(BRAND_PLATFORM_REMEDY).toEqual({
+      github: "github-org",
+      linkedin: "linkedin-page",
+      instagram: "instagram-standalone",
+    });
+  });
+});
+
+describe("the nearest-value gate is deterministic (#569)", () => {
+  it("pins the gate against a reduced enum", () => {
+    const values = ["github-readme", "linkedin", "github-org", "whop", "twitch", "x", "gmb", "vk"];
+    // prefix gate: github-org (d=4) beats github-readme (d=7); gmb (d=4) is
+    // neither a prefix nor within the typo zone, so it never wins the tie.
+    expect(nearestEnumValue("github", values)).toBe("github-org");
+    expect(nearestEnumValue("GitHub", values)).toBe("github-org");
+    // typo zone: distance ≤ 2 on a value of at least 4 characters
+    expect(nearestEnumValue("linkedn", values)).toBe("linkedin");
+    expect(nearestEnumValue("twitr", values)).toBe("twitch");
+    // not close / too short / empty: no suggestion
+    expect(nearestEnumValue("whatsapp", values)).toBeNull();
+    expect(nearestEnumValue("fb", values)).toBeNull();
+    expect(nearestEnumValue("", values)).toBeNull();
+  });
+});
+
+describe("pass-through and load() integration (#569)", () => {
+  it("leaves unrecognized_keys untouched (the #434 hint predicate keeps working)", () => {
+    const issues = violationsOf({ identity: { name: "X" }, typoRoot: 1 });
+    expect(issues[0]?.message.startsWith("Unrecognized key")).toBe(true);
+    expect(issues[0]?.hint).toBeUndefined();
+  });
+
+  it("carries the brand flavor through load() into the refusal", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pasco-hints-"));
+    const facts = join(dir, "facts");
+    mkdirSync(facts, { recursive: true });
+    writeFileSync(join(facts, "flavor.yaml"), "brand\n", "utf8");
+    writeFileSync(join(facts, "identity.yaml"), "name: X\n", "utf8");
+    writeFileSync(
+      join(facts, "socialHandles.yaml"),
+      "- platform: github\n  handle: h\n  status: claimed\n",
+      "utf8",
+    );
+    try {
+      expect(() => load(dir)).toThrow(SchemaValidationError);
+      try {
+        load(dir);
+        throw new Error("expected load to throw");
+      } catch (error) {
+        const e = error as SchemaValidationError;
+        const issue = e.issues.find((i) => i.path === "socialHandles.0.platform");
+        expect(issue?.hint).toBe(
+          'use "github-org" (a brand workspace declares the org/page surface)',
+        );
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
