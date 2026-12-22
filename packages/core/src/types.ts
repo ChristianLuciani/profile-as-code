@@ -301,6 +301,14 @@ export interface SemanticAssociationCoverage {
   coverage: number;
 }
 
+/** One unmet gap the report projects (#577, SPEC §8): the check's own code,
+ *  weight and detail — data already computed, never a new metric. */
+export interface GeoGap {
+  code: string;
+  weight: number;
+  detail: string;
+}
+
 export interface GeoReport {
   /** 0..100 — cross-cutting GEO readiness (report, not a gate; D7, §8). */
   score: number;
@@ -314,6 +322,11 @@ export interface GeoReport {
   };
   /** Flat list of every scored check (for `pasco validate` output). */
   checks: GeoCheck[];
+  /** The three highest-weight unmet applicable checks (#577, SPEC §8) — a
+   *  projection of `checks` (score < 1, N/A excluded), ordered by weight
+   *  descending, ties by score ascending then code. `pasco validate` prints
+   *  them as one `next:` line; `--json` carries the array. */
+  nextGaps: GeoGap[];
   /**
    * The index's own provenance (SPEC §8, #433): a deterministic score over the
    * fields the workspace DECLARES, computed by fixed criteria — never a

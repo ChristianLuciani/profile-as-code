@@ -143,6 +143,11 @@ export function runValidate(args: ValidateArgs): number {
     const prefix = c.severity === "info" ? "info" : "warn";
     line(`  ${prefix}: [${c.code}] ${c.detail}`);
   }
+  // #577: the report ends with the three highest-weight unmet gaps — a
+  // projection of the checks above, so a reader can budget instead of guess.
+  if (geo.nextGaps.length > 0) {
+    line(`  next: ${geo.nextGaps.map((g) => `[${g.code}] (${g.weight})`).join(" · ")}`);
+  }
 
   return EXIT.OK;
 }

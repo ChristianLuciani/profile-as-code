@@ -331,3 +331,85 @@ links:
     }
   });
 });
+
+describe("brand flavor: GEO wording is flavor-aware (#577, SPEC §8)", () => {
+  it("never reads person vocabulary anywhere in the report", () => {
+    const dir = makeWorkspace({
+      "flavor.yaml": "brand\n",
+      "identity.yaml": "name: Topia Press\n",
+    });
+    try {
+      const report = geoCheck(load(dir));
+      expect(report.sections.semanticAssociations.detail).toBe(
+        "The 3–5 anchors an LLM should associate with this identity, reinforced across surfaces.",
+      );
+      expect(report.sections.factConsistency.detail).toBe(
+        "An LLM triangulating platforms must find the same dates, handles and claims.",
+      );
+      expect(report.sections.citability.detail).toBe(
+        "Verifiable claims: press[] mentions, credentials[] and artifacts[] with sources, sourced answers and the disambiguation risk.",
+      );
+      const strings = JSON.stringify(report);
+      expect(strings).not.toContain("the person");
+      expect(strings).not.toContain("dates/roles/papers");
+      expect(strings).not.toContain("DOIs/ORCIDs");
+      expect(strings).not.toContain("DOI/ORCID");
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("branches the entity-fields label and the publications wording", () => {
+    const dir = makeWorkspace({
+      "flavor.yaml": "brand\n",
+      "identity.yaml": "name: Topia Press\n",
+    });
+    try {
+      const report = geoCheck(load(dir));
+      const structured = report.checks.find((c) => c.code === "geo/structured-person");
+      expect(structured?.label).toBe(
+        "Entity fields beyond the minimum (logo/description/foundingDate)",
+      );
+      const pubs = report.checks.find((c) => c.code === "geo/citable-publications");
+      expect(pubs?.label).toBe("Declared publications carry a resolvable identifier");
+      expect(pubs?.detail).toBe("no publications declared");
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("names the fields, not the framing, when a brand declares publications (§17.1)", () => {
+    // publications[] is schema-allowed for any flavor; the predicate still
+    // reads publications[].doi/orcidId — the brand wording names those fields.
+    const dir = makeWorkspace({
+      "flavor.yaml": "brand\n",
+      "identity.yaml": "name: Topia Press\n",
+      "publications.yaml": "- title: Issue 1\n  venue: Self\n  year: 2026\n",
+    });
+    try {
+      const pubs = geoCheck(load(dir)).checks.find((c) => c.code === "geo/citable-publications");
+      expect(pubs?.detail).toBe("0/1 declared publications carry a doi/orcidId");
+      expect(pubs?.score).toBe(0);
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("addresses the brand as this identity in the @id gap", () => {
+    const dir = makeWorkspace({
+      "flavor.yaml": "brand\n",
+      "identity.yaml":
+        "name: Topia Press\nlinks:\n  - url: https://aggregator.example\n    role: aggregator\n",
+    });
+    try {
+      const entityId = geoCheck(load(dir)).checks.find((c) => c.code === "geo/entity-id");
+      expect(entityId?.detail).toContain(
+        "Mark the page that represents this identity role: identity instead",
+      );
+      expect(entityId?.detail).not.toContain("your own page");
+      expect(entityId?.detail).not.toContain("represents you");
+    } finally {
+      clean(dir);
+    }
+  });
+});

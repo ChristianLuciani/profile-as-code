@@ -655,3 +655,22 @@ links:
     expect(c3?.detail).toContain("[?]"); // the unobservable, marked as such
   });
 });
+
+describe("person flavor: GEO wording keeps the person vocabulary (#577)", () => {
+  it("pins the person section details and labels byte-identical", () => {
+    const report = geoCheck(load(fixture("minimal")));
+    expect(report.sections.semanticAssociations.detail).toBe(
+      "The 3–5 anchors an LLM should associate with the person, reinforced across surfaces.",
+    );
+    expect(report.sections.factConsistency.detail).toBe(
+      "An LLM triangulating platforms must find the same dates/roles/papers.",
+    );
+    expect(report.sections.citability.detail).toBe(
+      "Verifiable claims: resolvable DOIs/ORCIDs, evidence[] with sources, sourced answers and the disambiguation risk.",
+    );
+    const structured = report.checks.find((c) => c.code === "geo/structured-person");
+    expect(structured?.label).toBe("Entity fields beyond the minimum (photo/location/jobTitle)");
+    const pubs = report.checks.find((c) => c.code === "geo/citable-publications");
+    expect(pubs?.label).toBe("Publications resolvable via DOI/ORCID");
+  });
+});

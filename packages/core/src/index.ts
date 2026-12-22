@@ -255,6 +255,7 @@ export type {
   ExperienceItem,
   Flavor,
   GeoCheck,
+  GeoGap,
   GeoReport,
   GeoSection,
   Headline,

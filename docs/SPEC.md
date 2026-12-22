@@ -2165,6 +2165,28 @@ that is declared rather than hidden. `cite-check` scores nothing: it reads the
 answers the runner saved and reports, per answer, whether the entity was cited —
 the GEO codes above stay the profile-side readiness signals.
 
+**The report projects its own gaps (#577).** `geoCheck` also returns
+`nextGaps[]` — the three highest-weight UNMET applicable checks (`score < 1`;
+a partially met check is still a gap — `sameAs` at 1/5 is one — and an N/A
+code carries no weight, so it is excluded), ordered by weight descending,
+ties by score ascending (the larger gap first) then code ascending. Each
+entry is `{ code, weight, detail }` — a projection of data already computed,
+never a new metric and never a second score. `pasco validate` prints them as
+one `next:` line at the end of the GEO section
+(`  next: [geo/sameas-links] (0.12) · …`); `--json` carries the same list as
+`geo.nextGaps[]`. Score arithmetic is unchanged: this is wording +
+projection only, and the pinned scores in `cite.test.ts` guard it.
+
+**GEO wording is flavor-aware (§17, #577).** Section details and check
+labels/details branch on `flavor` — strings only, never predicates or
+weights. A brand workspace never reads person vocabulary: "the person"
+becomes "this identity", "dates/roles/papers" becomes the facts a brand
+declares (dates, handles, claims), and the DOI/ORCID line names what a brand
+has (`press[]`, `credentials[]`, `artifacts[]`). A brand that declares
+`publications[]` (schema-allowed for any flavor, §17.1) still gets the
+factual `doi`/`orcidId` reading — the predicate reads those fields, so the
+wording names the fields, not the academic framing.
+
 ## 9. the profile-data workspace (folder-first; a repo is recommended)
 
 The workspace is **a folder** on disk. The engine consumes `facts/*.yaml` plus the policy
