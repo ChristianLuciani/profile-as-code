@@ -75,6 +75,8 @@ The cycle:
   edit facts/*.yaml       the single source of truth — edit these, not profiles/
   pasco validate          schema + drift + geo (warnings)
   pasco build [platform]  write the per-platform artifacts
+  pasco check [platform]  the artifact vs the SSOT — runs LAST, after build
+  pasco status            is the artifact in sync?
 
 Each command's tag says where it sits in the cycle: [write] · [read] · [check]. The
 tag is about the RECORD (facts/ and the rendered profiles/ output): preview and

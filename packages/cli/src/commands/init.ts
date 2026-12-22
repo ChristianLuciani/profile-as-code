@@ -220,7 +220,12 @@ pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENT
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
 pasco validate          schema + drift + geo (warnings)
 pasco build [platform]  write the per-platform artifacts
+pasco check [platform]  the artifact vs the SSOT — runs LAST, after build
+pasco status            is the artifact in sync?
 \`\`\`
+
+\`check\` compares the artifact on disk against the SSOT, so it runs last — after
+\`build\`. \`pasco status\` answers "is the artifact in sync?" at any time.
 
 ## Files
 
@@ -254,8 +259,9 @@ The copy is disposable: add it to .gitignore if you do not want it committed
 
 \`\`\`sh
 pasco validate          # schema (fail) + drift/geo (warn)
-pasco build github-readme --lang en   # deterministic base texts
-pasco refine github-readme --variants 3   # agent-driven variants (template + --choose)
+pasco build github-readme --lang en   # write the artifact
+pasco check             # compare it against the SSOT — runs LAST, after build
+pasco status            # is the artifact in sync?
 \`\`\`
 
 See the [CLI reference](https://github.com/ChristianLuciani/profile-as-code/tree/main/packages/cli#readme) for the full command reference, including what \`check\` compares against \`facts/\`, the order \`build\` chooses an artifact, and where the per-platform character caps come from.
@@ -280,7 +286,12 @@ pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENT
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
 pasco validate          schema + drift + geo (warnings)
 pasco build [platform]  write the per-platform artifacts
+pasco check [platform]  the artifact vs the SSOT — runs LAST, after build
+pasco status            is the artifact in sync?
 \`\`\`
+
+\`check\` compares the artifact on disk against the SSOT, so it runs last — after
+\`build\`. \`pasco status\` answers "is the artifact in sync?" at any time.
 
 ## Files
 
@@ -314,8 +325,9 @@ The copy is disposable: add it to .gitignore if you do not want it committed
 
 \`\`\`sh
 pasco validate                # schema (fail) + drift/geo (warn)
-pasco check                   # handle-matrix rules (handle-claimed / handle-consistent)
-pasco build github-org --lang en   # org README (git deploy)
+pasco build github-org --lang en   # write the org README (git deploy)
+pasco check                   # the artifact vs the SSOT + handle matrix — runs LAST, after build
+pasco status                  # is the artifact in sync?
 \`\`\`
 
 See the [CLI reference](https://github.com/ChristianLuciani/profile-as-code/tree/main/packages/cli#readme) for the full command reference, including what \`check\` compares against \`facts/\`, the order \`build\` chooses an artifact, and where the per-platform character caps come from.

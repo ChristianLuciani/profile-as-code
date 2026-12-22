@@ -337,6 +337,39 @@ describe("scaffolded README references (#385)", () => {
     }
   });
 
+  // #578: the order edit → validate → build → check is declared on every
+  // scaffolded surface, with check LAST (it compares the artifact against the
+  // SSOT) and pasco status named as the in-sync question.
+  it("the cycle and the workflow declare validate → build → check in order, with status (#578)", () => {
+    const steps = cycleSteps(run(["--help"]).stdout).join("\n");
+    const validate = steps.indexOf("pasco validate");
+    const build = steps.indexOf("pasco build");
+    const check = steps.indexOf("pasco check");
+    expect(validate).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(validate);
+    expect(check).toBeGreaterThan(build);
+    expect(steps).toContain("pasco status");
+    expect(steps).toContain("runs LAST");
+
+    for (const flavor of [undefined, "brand"] as const) {
+      const { readme } = scaffold(flavor);
+      const workflow = readme.slice(readme.indexOf("## Workflow"));
+      const wValidate = workflow.indexOf("pasco validate");
+      const wBuild = workflow.indexOf("pasco build");
+      const wCheck = workflow.indexOf("pasco check");
+      expect(wValidate, `flavor ${flavor ?? "person"}: workflow validate`).toBeGreaterThan(-1);
+      expect(wBuild, `flavor ${flavor ?? "person"}: workflow build after validate`).toBeGreaterThan(
+        wValidate,
+      );
+      expect(wCheck, `flavor ${flavor ?? "person"}: workflow check after build`).toBeGreaterThan(
+        wBuild,
+      );
+      expect(workflow).toContain("pasco status");
+      // The why: check compares the artifact against the SSOT, so it runs last.
+      expect(readme).toContain("compares the artifact on disk against the SSOT");
+    }
+  });
+
   // #389: the scaffold is one of the three on-ramps to the reference. The
   // pointer names the three questions and lands on the package page — a URL the
   // reader can open, never a repository path (rule 9).

@@ -53,11 +53,11 @@
  *     `facts/deployments.yaml` (it is still loaded as part of the workspace).
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { projectArtifact } from "@profile-as-code/artifact";
 import type { Lang, LoadedProfile, Platform } from "@profile-as-code/core";
-import { PLATFORMS } from "@profile-as-code/core";
+import { factsDir, PLATFORMS } from "@profile-as-code/core";
 import {
   artifactPath,
   candidateLangs,
@@ -296,15 +296,45 @@ function compareTokens(
   return findings;
 }
 
-/** The whole-file question §20.1 asks, at this rule's granularity: the projected
- *  texts differ beyond every token above, so the difference is prose the fact scan
- *  cannot attribute — still the surface disagreeing with the SSOT. */
-function textFinding(path: string, surface: string): FactPresentFinding {
+/**
+ * The whole-file question §20.1 asks, at this rule's granularity: the projected
+ * texts differ beyond every token above, so the difference is prose the fact scan
+ * cannot attribute — still the surface disagreeing with the SSOT.
+ *
+ * #578: the finding distinguishes the cause. When the artifact predates the
+ * newest facts/ file, the reader has not built since the last edit — say "run
+ * pasco build first" BEFORE suggesting hand-editing. When no facts file is
+ * newer, the difference is hand-editing. The comparison reads filesystem
+ * mtimes, never a clock.
+ */
+function textFinding(
+  path: string,
+  surface: string,
+  artifactPredatesFacts: boolean,
+): FactPresentFinding {
   return factFinding(
     "fact-present/text-not-in-ssot",
     path,
-    `${surface}: the surface differs from the SSOT render in text no fact token explains — the artifact is stale or hand-edited (run pasco build)`,
+    artifactPredatesFacts
+      ? `${surface}: the surface differs from the SSOT render in text no fact token explains — the artifact predates the current facts/; run pasco build first (a difference that survives a build means the artifact was hand-edited)`
+      : `${surface}: the surface differs from the SSOT render in text no fact token explains — no facts/ file is newer than the artifact, so the difference is hand-editing (run pasco build to restore the SSOT render)`,
   );
+}
+
+/** The newest mtime among the SSOT files (facts/ or the legacy content/
+ *  alias — `factsDir` returns the directory NAME, so join it to the
+ *  workspace). Filesystem metadata, not a clock read — deterministic for a
+ *  given tree (#578). */
+function newestFactsMtime(workspace: string): number {
+  const dir = join(workspace, factsDir(workspace));
+  if (!existsSync(dir)) return 0;
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const mtime = statSync(join(dir, entry.name)).mtimeMs;
+    if (mtime > newest) newest = mtime;
+  }
+  return newest;
 }
 
 /**
@@ -339,6 +369,9 @@ export function factPresentFindings(args: {
   const notRun: string[] = [];
   const notBuildable: string[] = [];
   const findings: FactPresentFinding[] = [];
+  // #578: one reading of the SSOT's newest mtime for the whole run, so every
+  // surface's stale-vs-hand-edited branch compares against the same facts.
+  const factsMtime = newestFactsMtime(args.workspace);
 
   for (const surface of declared) {
     const artifact = artifactPath(args.workspace, surface);
@@ -360,6 +393,9 @@ export function factPresentFindings(args: {
     }
     checked.push(surface);
     const path = relativePath(args.workspace, surface);
+    // #578: the artifact predates the current facts → "run pasco build first";
+    // otherwise the difference is hand-editing.
+    const predates = statSync(artifact).mtimeMs < factsMtime;
     const builtText = projectArtifact(built, surface);
     const builtTokens = tokensOf(builtText);
     const builtIdentity = factIdentity(builtText);
@@ -379,10 +415,10 @@ export function factPresentFindings(args: {
       }
       // A text difference with no token to name is ONE finding, counted like one so
       // the per-lang comparison stays fair.
-      const graded = candidate.length > 0 ? candidate : [textFinding(path, surface)];
+      const graded = candidate.length > 0 ? candidate : [textFinding(path, surface, predates)];
       if (best === undefined || graded.length < best.length) best = graded;
     }
-    if (!matched) findings.push(...(best ?? [textFinding(path, surface)]));
+    if (!matched) findings.push(...(best ?? [textFinding(path, surface, predates)]));
   }
 
   return { catalog: catalogState(), declared, checked, notRun, notBuildable, findings };
