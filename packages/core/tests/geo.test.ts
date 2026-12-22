@@ -674,3 +674,58 @@ describe("person flavor: GEO wording keeps the person vocabulary (#577)", () => 
     expect(pubs?.label).toBe("Publications resolvable via DOI/ORCID");
   });
 });
+
+describe("geo/name-collision: the message names the fields it reads (#576)", () => {
+  let n = 0;
+  const ws = (content: Record<string, string>): string => {
+    const dir = mkdtempSync(join(tmpdir(), `pasco-geo576-${n++}-`));
+    mkdirSync(join(dir, "content"), { recursive: true });
+    for (const [file, text] of Object.entries(content)) {
+      writeFileSync(join(dir, "content", file), text);
+    }
+    return dir;
+  };
+  const find = (report: GeoReport, code: string) => report.checks.find((x) => x.code === code);
+
+  it("keeps the INFO when the definition mentions the place but identity.location is absent — and the message names identity.location", () => {
+    // The dogfood case (#576): the definition MENTIONS the location, but no
+    // identity.location is declared. Prose never counts (#576 decision), the
+    // INFO stays, and the message names the field that would clear it.
+    const body = `name: Ada\ndefinition:\n  en: "Ada is a fiction working from Guayaquil, Ecuador."\n`;
+    const c = find(geoCheck(load(ws({ "identity.yaml": body }))), "geo/name-collision");
+    expect(c?.score).toBe(0);
+    expect(c?.severity).toBe("info");
+    expect(c?.detail).toBe(
+      "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition",
+    );
+  });
+
+  it("clears when identity.location is declared and its value appears in the definition", () => {
+    const body = `name: Ada\nlocation: Guayaquil, Ecuador\ndefinition:\n  en: "Ada is a fiction working from Guayaquil, Ecuador."\n`;
+    const c = find(geoCheck(load(ws({ "identity.yaml": body }))), "geo/name-collision");
+    expect(c?.score).toBe(1);
+    expect(c?.detail).toContain("disambiguated by the declared");
+  });
+
+  it("brand flavor: the message names identity.location — the field a brand owns — and clears the same way", () => {
+    const bare = `name: Clapps\ndefinition:\n  en: "Clapps is a software company based in Cuenca, Ecuador."\n`;
+    const c = find(
+      geoCheck(load(ws({ "flavor.yaml": "brand\n", "identity.yaml": bare }))),
+      "geo/name-collision",
+    );
+    expect(c?.score).toBe(0);
+    expect(c?.severity).toBe("info");
+    expect(c?.detail).toBe(
+      "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location and name it in the definition",
+    );
+    expect(c?.detail).not.toContain("experience");
+
+    const declared = `name: Clapps\nlocation: Cuenca, Ecuador\ndefinition:\n  en: "Clapps is a software company based in Cuenca, Ecuador."\n`;
+    const c2 = find(
+      geoCheck(load(ws({ "flavor.yaml": "brand\n", "identity.yaml": declared }))),
+      "geo/name-collision",
+    );
+    expect(c2?.score).toBe(1);
+    expect(c2?.detail).toContain("disambiguated by the declared");
+  });
+});

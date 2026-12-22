@@ -307,7 +307,14 @@ function definitionFailures(profile: Profile): string[] {
  *  string or a langMap — the issue's "(location/role)" wording). Nothing is
  *  invented: both count ONLY when declared. The `identity.links[]` roles
  *  (identity/realization/aggregator, v1.6) are a DIFFERENT kind of role and
- *  never count here. */
+ *  never count here.
+ *
+ *  #576 decision, recorded so the next reader does not re-open it blindly:
+ *  definition PROSE never counts — a definition that mentions the country is
+ *  not a qualifier. The predicate reads declared fields only (offline
+ *  determinism: no prose parsing, no model, no network), and the unmet
+ *  message names exactly those fields, so the remedy and the predicate
+ *  cannot disagree. */
 export function disambiguationQualifiers(profile: Profile): string[] {
   const out: string[] = [];
   const location = profile.identity.location;
@@ -730,7 +737,13 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
           case "qualified":
             return `one-word identity disambiguated by the declared ${JSON.stringify(o.qualifier)} in its definition`;
           case "unqualified":
-            return "one-word identity whose definition carries no disambiguating qualifier (location/role) — homonyms cannot be detected offline; declare one in the definition";
+            // #576: the message names the fields the predicate READS —
+            // identity.location and experience[].role titles — never the
+            // definition prose (which the predicate never parses). The brand
+            // variant names identity.location, the field a brand owns.
+            return isBrand
+              ? "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location and name it in the definition"
+              : "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition";
         }
       })(),
     },
