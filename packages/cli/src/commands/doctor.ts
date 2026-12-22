@@ -72,6 +72,9 @@ export interface DoctorReport {
   /** #579 (additive): the workspace's default lang — `.pascorc` `defaults.lang`
    *  or `en`. Announced, never silent. */
   defaultLang: string;
+  /** #565 (additive): the flavor the workspace loaded — `null` when the
+   *  workspace does not load (the line says "unknown" then, never a guess). */
+  flavor: string | null;
   workspace: {
     path: string;
     valid: boolean;
@@ -183,7 +186,7 @@ function describe(reportData: DoctorReport): string {
       requirementText = `requires engine >= ${requirement.declared} (NOT MET — upgrade: ${ENGINE_UPGRADE_COMMAND}${from})`;
       break;
   }
-  return `engine ${reportData.engine.version} · schema v${reportData.schema.version} · workspace ${reportData.workspace.path} (${workspaceState}) · default lang ${reportData.defaultLang} · ${requirementText}`;
+  return `engine ${reportData.engine.version} · schema v${reportData.schema.version} · workspace ${reportData.workspace.path} (${workspaceState}) · flavor ${reportData.flavor ?? "unknown (workspace does not load)"} · default lang ${reportData.defaultLang} · ${requirementText}`;
 }
 
 /**
@@ -299,6 +302,7 @@ export function runDoctor(args: DoctorArgs): number {
     engine: { name: DOCTOR_ENGINE, version: args.engineVersion },
     schema: { version: args.schemaVersion },
     defaultLang: defaultsLang(args.pascorc),
+    flavor: workspace.profile?.flavor ?? null,
     workspace: {
       path: args.workspace,
       valid: workspace.valid,

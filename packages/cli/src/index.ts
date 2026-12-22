@@ -69,7 +69,9 @@ const VERSION = CLI_VERSION;
 const GLOBAL_HELP = `pasco — profile-as-code CLI v${VERSION}
 
 The cycle:
-  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc)
+  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+                          two flavors: person (default, an individual) and brand
+                          (an organisation, handle matrix + github-org) — --flavor brand
   edit facts/*.yaml       the single source of truth — edit these, not profiles/
   pasco validate          schema + drift + geo (warnings)
   pasco build [platform]  write the per-platform artifacts

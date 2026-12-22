@@ -2202,6 +2202,13 @@ product: it only changes which blocks/checks apply (brand adds `socialHandles`, 
 `audiences` and org identity fields; GEO emits `schema.org/Organization` instead of
 `Person`). `newsletter`/`podcast` are flavor-neutral (#481). See §17.
 
+**The flavor is announced, never discovered by accident** (#565): `--help`'s cycle block
+names both flavors in plain words, `pasco init` prints the flavor it wrote and the command
+for the other one, each generated README opens with its flavor and points at the other
+on-ramp by public URL, and `pasco doctor` reports the flavor it loaded. Generated surfaces
+carry no internal decision numbers or issue IDs (#580) — the flavor is said in the
+reader's words, not in the register's.
+
 ### 9.2 On-ramps — three peers, capability differences said up front
 
 The **recommended** on-ramp is delivered as a **GitHub template repository**

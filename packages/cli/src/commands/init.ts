@@ -113,15 +113,21 @@ const BRAND_AUDIENCES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/
 
 const README_TEMPLATE = `# ${WORKSPACE_NAME}
 
-Per-user workspace for [profile-as-code](https://github.com/ChristianLuciani/profile-as-code).
-Your professional facts live here as text-first YAML (SPEC §2.1); the engine validates,
-checks drift and renders per-platform texts. Facts are your own — this workspace is
-private by default and never leaves your control (D14: integration by configured path).
+This is a **person** workspace — an individual's professional facts.
+The other flavor is a **brand** workspace (an organisation):
+\`pasco init --flavor brand\`. Public docs:
+https://github.com/ChristianLuciani/profile-as-code
+
+Your facts live here as text-first YAML; the engine validates, checks drift and
+renders per-platform texts. Facts are your own — this workspace is private by
+default and never leaves your control.
 
 ## The cycle
 
 \`\`\`sh
-pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc)
+pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+                        two flavors: person (default, an individual) and brand
+                        (an organisation, handle matrix + github-org) — --flavor brand
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
 pasco validate          schema + drift + geo (warnings)
 pasco build [platform]  write the per-platform artifacts
@@ -135,8 +141,8 @@ Three grains, one per area — nothing nests one inside another:
 
 - \`facts/*.yaml\` — identity facts, the SSOT (file name = root property; the contract is described in the [schema documentation](https://github.com/ChristianLuciani/profile-as-code/blob/main/schema/README.md))
 - \`profiles/\` — generated outputs (created by pasco build; committed: they ARE the deploy artifacts)
-- \`profiles/<platform>/variants/\` — chosen variant bodies (INPUT, #238; preserved by build)
-- \`posts/\` — the stream, created by \`pasco post\` (#264): seeds + per-channel projections; never identity facts
+- \`profiles/<platform>/variants/\` — chosen variant bodies (INPUT; preserved by build)
+- \`posts/\` — the stream, created by \`pasco post\`: seeds + per-channel projections; never identity facts
 - \`.pascorc\` — workspace config (defaults)
 
 ## Skills
@@ -151,9 +157,9 @@ The copy is disposable: add it to .gitignore if you do not want it committed
 ## Workflow
 
 \`\`\`sh
-pasco validate          # schema (fail) + drift/geo (warn) — D12
+pasco validate          # schema (fail) + drift/geo (warn)
 pasco build github-readme --lang en   # deterministic base texts
-pasco refine github-readme --variants 3   # agent-driven variants (template + --choose; full flow M3)
+pasco refine github-readme --variants 3   # agent-driven variants (template + --choose)
 \`\`\`
 
 See the [CLI reference](https://github.com/ChristianLuciani/profile-as-code/tree/main/packages/cli#readme) for the full command reference, including what \`check\` compares against \`facts/\`, the order \`build\` chooses an artifact, and where the per-platform character caps come from.
@@ -161,15 +167,20 @@ See the [CLI reference](https://github.com/ChristianLuciani/profile-as-code/tree
 
 const BRAND_README_TEMPLATE = `# ${WORKSPACE_NAME}
 
-Brand workspace for [profile-as-code](https://github.com/ChristianLuciani/profile-as-code)
-(flavor: brand, D15/§17). The brand's facts — identity, handle matrix, newsletter,
-podcast, press, audiences — live here as text-first YAML; the engine validates,
-checks drift and renders brand surfaces. Private by default (D14: configured path).
+This is a **brand** workspace — an organisation's facts: identity, the handle
+matrix, and the brand blocks. The other flavor is a **person** workspace (an
+individual): \`pasco init <dir>\` (the default flavor). Public docs:
+https://github.com/ChristianLuciani/profile-as-code
+
+The brand's facts live here as text-first YAML; the engine validates, checks
+drift and renders brand surfaces. Private by default.
 
 ## The cycle
 
 \`\`\`sh
-pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc)
+pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+                        two flavors: person (default, an individual) and brand
+                        (an organisation, handle matrix + github-org) — --flavor brand
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
 pasco validate          schema + drift + geo (warnings)
 pasco build [platform]  write the per-platform artifacts
@@ -183,8 +194,8 @@ Three grains, one per area — nothing nests one inside another:
 
 - \`facts/*.yaml\` — the brand profile, identity facts (file name = root property; the contract is described in the [schema documentation](https://github.com/ChristianLuciani/profile-as-code/blob/main/schema/README.md))
 - \`profiles/\` — generated outputs (github-org README is the first deploy artifact; pasco build also writes manual-paste files)
-- \`profiles/<platform>/variants/\` — chosen variant bodies (INPUT, #238; preserved by build)
-- \`posts/\` — the stream, created by \`pasco post\` (#264): seeds + per-channel projections; never identity facts
+- \`profiles/<platform>/variants/\` — chosen variant bodies (INPUT; preserved by build)
+- \`posts/\` — the stream, created by \`pasco post\`: seeds + per-channel projections; never identity facts
 - \`.pascorc\` — workspace config (defaults)
 
 ## Skills
@@ -199,7 +210,7 @@ The copy is disposable: add it to .gitignore if you do not want it committed
 ## Workflow
 
 \`\`\`sh
-pasco validate                # schema (fail) + drift/geo (warn) — D12
+pasco validate                # schema (fail) + drift/geo (warn)
 pasco check                   # handle-matrix rules (handle-claimed / handle-consistent)
 pasco build github-org --lang en   # org README (git deploy)
 \`\`\`
@@ -310,6 +321,12 @@ export function runInit(args: InitArgs): number {
   for (const t of targets) writeFileSync(t.path, t.content);
 
   section(`scaffolded ${WORKSPACE_NAME} workspace (flavor: ${brand ? "brand" : "person"})`);
+  // #565: the flavor is announced — the one written AND the command for the other.
+  line(
+    brand
+      ? "  flavor: brand — a person workspace (the default) is: pasco init <dir>"
+      : "  flavor: person (the default) — a brand/org workspace is: pasco init --flavor brand <dir>",
+  );
   for (const t of targets) line(`  created ${t.path}`);
   // #579: the default lang is announced, never silent — with the one-line override.
   line(

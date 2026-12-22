@@ -1008,6 +1008,17 @@ describe("pasco init (scaffold)", () => {
     expect(r.stderr).toContain("unknown flavor");
   });
 
+  it("announces the flavor it wrote and the command for the other (#565)", () => {
+    const person = run(["init", join(tempDir(), "p")]);
+    expect(person.code).toBe(0);
+    expect(person.stdout).toContain("flavor: person (the default)");
+    expect(person.stdout).toContain("pasco init --flavor brand");
+    const brand = run(["init", "--flavor", "brand", join(tempDir(), "b")]);
+    expect(brand.code).toBe(0);
+    expect(brand.stdout).toContain("flavor: brand");
+    expect(brand.stdout).toContain("pasco init <dir>");
+  });
+
   it("--lang es writes the birth lang to .pascorc and announces it (#579)", () => {
     const dir = join(tempDir(), "ws-es");
     const r = run(["init", "--lang", "es", dir]);
