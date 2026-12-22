@@ -97,9 +97,12 @@ describe("packages/artifact — the canonical projection (#216)", () => {
         .sort(([a], [b]) => byteOrder(a, b));
       // The property is only meaningful while the contract HAS such pairs; if the
       // enum stops having any, this test must say so instead of passing vacuously.
+      // v2.1 (D35, #571): whatsapp→whatsapp-personal joins the instagram/linkedin
+      // precedent pairs — the expectation names every pair the enum carries.
       expect(pairs.map(([short, long]) => `${short}→${long}`)).toEqual([
         "instagram→instagram-standalone",
         "linkedin→linkedin-page",
+        "whatsapp→whatsapp-personal",
       ]);
 
       for (const [short, long] of pairs) {

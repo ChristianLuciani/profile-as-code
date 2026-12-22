@@ -11,6 +11,23 @@ minor versions may contain breaking contract changes.
 
 ### Added
 
+- **D35 — WhatsApp enters the contract as two platform rows, and a claimed
+  Business handle emits `contactPoint` (#571/#563, schema v2.1)** — `whatsapp`
+  (Business) and `whatsapp-personal` join the shared platform enum (51 total)
+  as registry members of the new `messaging` family (`deploy: manual`,
+  `handle_hosts: [wa.me]`; the handle is E.164 without `+`, a claimed row
+  carries `https://wa.me/<digits>`). `pasco entity --jsonld` emits a schema.org
+  `ContactPoint` (`telephone` derived from the claimed handle's digits with the
+  `+` restored, `contactType: "customer service"`) for a claimed `whatsapp`
+  handle — only claimed, never `whatsapp-personal` — and a `wa.me` URL is never
+  a `sameAs` member (a telephone is a contact channel, not a profile page).
+  The personal number is declared as an `identity.links[]` row whose D34
+  `visibility` field gates publication — consumed, not reimplemented. Additive:
+  a workspace that declares no WhatsApp channel emits byte-identical JSON-LD,
+  and the node sits outside the readiness/completeness ratio. Supersedes D33's
+  deferral clauses (operator verdict 2026-12-22). Spec: `docs/SPEC.md` D35 +
+  §7.2/§17.1, D33 amended.
+
 - **D34 — `identity.links[]` rows carry an optional `visibility` (#586, schema
   v2.1)** — a link row gains `visibility: public | private` with **absent =
   `public`** (deliberately not D27's absent = private: links have always been

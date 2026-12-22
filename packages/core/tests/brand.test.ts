@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { driftCheck, geoCheck, load, SchemaValidationError } from "../src/index.js";
+import { driftCheck, geoCheck, load, SchemaValidationError, structuredData } from "../src/index.js";
 
 function makeWorkspace(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "pasco-brand-"));
@@ -326,6 +326,131 @@ links:
       const check = report.checks.find((c) => c.code === "geo/structured-person");
       expect(report.sections.structuredData.readiness.fields.description).toBeUndefined();
       expect(check?.detail).toContain("description(definition|mission): no");
+    } finally {
+      clean(dir);
+    }
+  });
+});
+
+describe("WhatsApp channels (v2.1, D35/#571/#563)", () => {
+  /** A brand whose ONLY claimed channel is WhatsApp Business — the #571 repro. */
+  const WHATSAPP_WORKSPACE: Record<string, string> = {
+    "flavor.yaml": "brand\n",
+    "identity.yaml": `name: Topia Press
+links:
+  - platform: website
+    label: Website
+    role: identity
+    url: https://topia.press
+`,
+    "socialHandles.yaml": `- platform: whatsapp
+  handle: "593991234567"
+  status: claimed
+  url: https://wa.me/593991234567
+`,
+  };
+
+  it("a brand whose only claimed channel is WhatsApp Business has a clean handle matrix", () => {
+    const dir = makeWorkspace(WHATSAPP_WORKSPACE);
+    try {
+      const issues = driftCheck(load(dir)).filter(
+        (i) => i.code.startsWith("drift/handle") || i.code === "drift/duplicate-handle",
+      );
+      expect(issues).toEqual([]);
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("handle-claimed fires for a claimed whatsapp handle with no url and no matching link", () => {
+    const dir = makeWorkspace({
+      ...WHATSAPP_WORKSPACE,
+      "socialHandles.yaml": '- platform: whatsapp\n  handle: "593991234567"\n  status: claimed\n',
+    });
+    try {
+      const issues = driftCheck(load(dir));
+      expect(issues.some((i) => i.code === "drift/handle-claimed-not-linked")).toBe(true);
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("handle-host-mismatch fires for a whatsapp handle url on the wrong host", () => {
+    const dir = makeWorkspace({
+      ...WHATSAPP_WORKSPACE,
+      "socialHandles.yaml":
+        '- platform: whatsapp\n  handle: "593991234567"\n  status: claimed\n  url: https://example.com/593991234567\n',
+    });
+    try {
+      const issues = driftCheck(load(dir));
+      expect(issues.some((i) => i.code === "drift/handle-host-mismatch")).toBe(true);
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("the Organization JSON-LD emits contactPoint for the claimed Business handle — never sameAs", () => {
+    const dir = makeWorkspace(WHATSAPP_WORKSPACE);
+    try {
+      const view = structuredData(load(dir), "en");
+      const jsonLd = view.jsonLd as {
+        "@id"?: string;
+        sameAs?: string[];
+        contactPoint?: { "@type": string; telephone: string; contactType: string };
+      };
+      expect(jsonLd?.contactPoint).toEqual({
+        "@type": "ContactPoint",
+        telephone: "+593991234567",
+        contactType: "customer service",
+      });
+      // A wa.me URL is never a sameAs member (#563 decision 2); the website link
+      // is the @id, not a sameAs member either.
+      expect(jsonLd?.sameAs ?? []).not.toContain("https://wa.me/593991234567");
+      expect(jsonLd?.["@id"]).toBe("https://topia.press");
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("never emits contactPoint for whatsapp-personal, and its URL never enters sameAs", () => {
+    const dir = makeWorkspace({
+      ...WHATSAPP_WORKSPACE,
+      "socialHandles.yaml":
+        '- platform: whatsapp-personal\n  handle: "593991234567"\n  status: claimed\n  url: https://wa.me/593991234567\n',
+    });
+    try {
+      const view = structuredData(load(dir), "en");
+      const jsonLd = view.jsonLd as { sameAs?: string[]; contactPoint?: unknown };
+      expect(jsonLd?.contactPoint).toBeUndefined();
+      expect(jsonLd?.sameAs ?? []).not.toContain("https://wa.me/593991234567");
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("a pending whatsapp handle emits no contactPoint (only claimed publishes contact data)", () => {
+    const dir = makeWorkspace({
+      ...WHATSAPP_WORKSPACE,
+      "socialHandles.yaml": '- platform: whatsapp\n  handle: "593991234567"\n  status: pending\n',
+    });
+    try {
+      const view = structuredData(load(dir), "en");
+      expect((view.jsonLd as { contactPoint?: unknown })?.contactPoint).toBeUndefined();
+    } finally {
+      clean(dir);
+    }
+  });
+
+  it("person flavor without WhatsApp is untouched (additive): no contactPoint key, sameAs unchanged", () => {
+    const dir = makeWorkspace({
+      "identity.yaml": "name: Someone\nlinks:\n  - url: https://example.com/plain\n",
+    });
+    try {
+      const view = structuredData(load(dir), "en");
+      const jsonLd = view.jsonLd as { sameAs?: string[]; contactPoint?: unknown };
+      expect(jsonLd?.contactPoint).toBeUndefined();
+      expect(JSON.stringify(view.jsonLd)).not.toContain("contactPoint");
+      expect(jsonLd?.sameAs).toEqual(["https://example.com/plain"]);
     } finally {
       clean(dir);
     }

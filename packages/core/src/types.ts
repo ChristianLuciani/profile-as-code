@@ -197,6 +197,16 @@ export interface GeoSection {
   applicable?: boolean;
 }
 
+/** v2.1 (D35, #571/#563): a schema.org ContactPoint node — emitted for a claimed
+ *  `whatsapp` (Business) handle, with `telephone` derived from the handle's digits
+ *  (E.164, the `+` restored; the handle stores the number without it). Never for
+ *  `whatsapp-personal`, and a `wa.me` URL is never a `sameAs` member. */
+export interface ContactPointLd {
+  "@type": "ContactPoint";
+  telephone: string;
+  contactType: "customer service";
+}
+
 export interface StructuredDataReadiness {
   /** schema.org entity emitted: `Person` (default) or `Organization` (brand flavor, D15/§17). */
   entityType: "Person" | "Organization";
@@ -254,6 +264,14 @@ export interface StructuredDataReadiness {
     /** v1.4 (D17/§18.9): public credentials as EducationalOccupationalCredential
      *  (Person and Organization both carry hasCredential in schema.org). */
     hasCredential?: EducationalOccupationalCredentialLd[];
+    /** v2.1 (D35, #571/#563): the claimed `whatsapp` Business handle(s) as
+     *  schema.org ContactPoint — a single node when one handle is claimed, an
+     *  array when several are (consumers branch on Array.isArray, the §7.2
+     *  `--bare` precedent). ADDITIVE: absent when no claimed whatsapp handle
+     *  exists, so every pre-v2.1 workspace emits byte-identical JSON-LD; and
+     *  outside the readiness `fields`/completeness ratio (the v1.13 `nationality`
+     *  precedent), so existing scores do not move. */
+    contactPoint?: ContactPointLd | ContactPointLd[];
   };
   /** v1.10 (issue #288, consumer half #316): the `FAQPage` node — a DIFFERENT
    *  schema.org @type than the entity, so it is its own field, never folded into

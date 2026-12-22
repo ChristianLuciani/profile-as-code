@@ -220,6 +220,7 @@ export {
   selectFacts,
 } from "./selection.js";
 export {
+  contactPointLd,
   DEFAULT_LINK_ROLE,
   entityId,
   linkRole,
@@ -247,6 +248,7 @@ export type {
   Bio,
   BioLength,
   BrandVoice,
+  ContactPointLd,
   Credential,
   DeploymentRecord,
   Deployments,

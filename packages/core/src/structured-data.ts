@@ -29,6 +29,7 @@
 import { byteOrder } from "./byte-order.js";
 import { credentialLdEntries, isPublicEntry } from "./registry.js";
 import type {
+  ContactPointLd,
   EducationalOccupationalCredentialLd,
   Identity,
   Lang,
@@ -101,6 +102,13 @@ export function entityId(identity: Identity | undefined): string | undefined {
  * hierarchy the standard defines). For a brand the socialHandles matrix IS the canonical
  * surface set (§17.1), so claimed handles join.
  *
+ * D35 (v2.1, #571/#563): a claimed `whatsapp`/`whatsapp-personal` handle URL is NEVER a
+ * `sameAs` member — a `wa.me` URL is a telephone contact channel, not a profile page
+ * that indicates the entity (#563 decision 2). The Business row emits `contactPoint`
+ * instead (see {@link contactPointLd}); the personal row's publication is D34's
+ * `visibility` field on its `identity.links[]` row. The exclusion is by PLATFORM, not
+ * by host — no URL heuristic lives in this module.
+ *
  * NOTE: `identity.email` is never here — a `mailto:` URI is not a reference page
  * (v1.5/#71); it maps to the `email` property instead.
  */
@@ -108,6 +116,7 @@ export function sameAsUrls(profile: Profile): string[] {
   const identity = profile.identity;
   const claimed = (profile.socialHandles ?? [])
     .filter((h) => h.status === "claimed" && h.url !== undefined)
+    .filter((h) => h.platform !== "whatsapp" && h.platform !== "whatsapp-personal")
     .map((h) => h.url as string);
 
   // The `@id` is never an "also" (this module's own contract): a claimed handle can
@@ -119,6 +128,34 @@ export function sameAsUrls(profile: Profile): string[] {
   return [...linksWithRole(identity, "realization"), ...claimed]
     .filter((url) => url !== id)
     .filter((url, index, all) => all.indexOf(url) === index);
+}
+
+/**
+ * D35 (v2.1, #571/#563): the claimed `whatsapp` (Business) handles as schema.org
+ * ContactPoint nodes. `telephone` is DERIVED from the handle — E.164 digits with
+ * the `+` restored (the handle stores the number without it) — never a new
+ * contract field (#563 D7 rule 4). Only `claimed` rows emit (a `pending` row
+ * publishes no contact data, D7 rule 1), never `whatsapp-personal` (D7 rule 2:
+ * that number's publication is D34's `visibility` field on its `identity.links[]`
+ * row — consumed, not reimplemented). A handle with no derivable digits emits
+ * nothing (the engine never invents a telephone). ADDITIVE: `undefined` when no
+ * claimed whatsapp handle exists, so every pre-v2.1 workspace emits
+ * byte-identical JSON-LD. One node when a single handle is claimed, an array
+ * when several are (consumers branch on Array.isArray, the §7.2 `--bare`
+ * precedent).
+ */
+export function contactPointLd(profile: Profile): ContactPointLd | ContactPointLd[] | undefined {
+  const nodes = (profile.socialHandles ?? [])
+    .filter((h) => h.platform === "whatsapp" && h.status === "claimed")
+    .map((h): ContactPointLd | undefined => {
+      const digits = h.handle.replace(/[^\d]/g, "");
+      return digits.length === 0
+        ? undefined
+        : { "@type": "ContactPoint", telephone: `+${digits}`, contactType: "customer service" };
+    })
+    .filter((node): node is ContactPointLd => node !== undefined);
+  if (nodes.length === 0) return undefined;
+  return nodes.length === 1 ? nodes[0] : nodes;
 }
 
 /** The most recent role — the one a schema.org Person would call jobTitle/worksFor.
@@ -191,6 +228,9 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
   const isBrand = profile.flavor === "brand";
   const credentialsLd = hasCredentialLd(profile);
   const sameAs = sameAsUrls(profile);
+  // D35 (v2.1, #571/#563): the claimed whatsapp Business handle(s) as
+  // contactPoint — additive, outside the readiness fields/completeness ratio.
+  const contactPoint = contactPointLd(profile);
   const entityIdValue = entityId(identity);
 
   if (isBrand) {
@@ -268,6 +308,7 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
           ...(slogan ? { slogan } : {}),
           ...(description ? { description } : {}),
           sameAs,
+          ...(contactPoint !== undefined ? { contactPoint } : {}),
           ...(credentialsLd ? { hasCredential: credentialsLd } : {}),
         }
       : undefined;
@@ -353,6 +394,7 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
         ...(role.jobTitle ? { jobTitle: role.jobTitle } : {}),
         ...(role.worksFor ? { worksFor: role.worksFor } : {}),
         sameAs,
+        ...(contactPoint !== undefined ? { contactPoint } : {}),
         ...(credentialsLd ? { hasCredential: credentialsLd } : {}),
       }
     : undefined;

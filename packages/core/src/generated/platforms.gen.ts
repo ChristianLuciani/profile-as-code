@@ -60,10 +60,13 @@ export const PLATFORM_SLUGS = [
   "gumroad",
   "payhip",
   "hotmart",
+  "whatsapp",
+  "whatsapp-personal",
 ] as const;
 
 /** Apex hosts that are platform surfaces (drift `isPlatformSurface`). */
 export const PLATFORM_HOSTS: readonly string[] = [
+  "api.whatsapp.com",
   "bluesky.social",
   "bsky.app",
   "business.google.com",
@@ -114,7 +117,9 @@ export const PLATFORM_HOSTS: readonly string[] = [
   "twitter.com",
   "upwork.com",
   "vk.com",
+  "wa.me",
   "warpcast.com",
+  "web.whatsapp.com",
   "whop.com",
   "wordpress.com",
   "x.com",
@@ -179,6 +184,8 @@ export const PLATFORM_KINDS: Readonly<Record<string, SurfaceKind>> = {
   ghost: "profile",
   mewe: "profile",
   tumblr: "profile",
+  whatsapp: "profile",
+  "whatsapp-personal": "profile",
   gofundme: "profile",
   freelancer: "profile",
   workana: "profile",
@@ -262,6 +269,8 @@ export const PLATFORM_ICONS: Readonly<Record<string, PlatformIcon>> = {
   ghost: { slug: "ghost", color: "15171A", label: "Ghost" },
   mewe: { slug: "mewe", color: "17377F", label: "MeWe" },
   tumblr: { slug: "tumblr", color: "36465D", label: "Tumblr" },
+  whatsapp: { slug: "whatsapp", color: "25D366", label: "WhatsApp" },
+  "whatsapp-personal": { slug: "whatsapp", color: "25D366", label: "WhatsApp" },
   github: { slug: "github", color: "181717", label: "GitHub" },
   orcid: { slug: "orcid", color: "A6CE39", label: "ORCID" },
   scholar: { slug: "googlescholar", color: "4285F4", label: "Scholar" },
@@ -324,6 +333,8 @@ export const HANDLE_HOSTS: Readonly<Record<string, readonly string[]>> = {
   moltbook: ["moltbook.com"],
   mewe: ["mewe.com"],
   tumblr: ["tumblr.com"],
+  whatsapp: ["wa.me"],
+  "whatsapp-personal": ["wa.me"],
 };
 
 /** One creator-monetization paste platform exercised by the shared family test. */

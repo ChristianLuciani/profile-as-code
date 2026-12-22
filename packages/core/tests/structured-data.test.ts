@@ -2,7 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { entityId, load, SchemaValidationError, sameAsUrls, structuredData } from "../src/index.js";
+import {
+  contactPointLd,
+  entityId,
+  load,
+  SchemaValidationError,
+  sameAsUrls,
+  structuredData,
+} from "../src/index.js";
 import type { Profile } from "../src/types.js";
 
 /**
@@ -325,5 +332,87 @@ describe("D34 link visibility (schema v2.1, #586) — sameAs and @id", () => {
     const view = structuredData(profile, "en");
     const jsonLd = view.jsonLd as { sameAs?: string[] } | undefined;
     expect(jsonLd?.sameAs).toEqual(["https://example.com/plain"]);
+  });
+});
+
+describe("contactPointLd (v2.1, D35/#571/#563)", () => {
+  function profileWithHandles(handles: Record<string, unknown>[]): Profile {
+    return { identity: { name: "Ada Example" }, socialHandles: handles } as Profile;
+  }
+
+  it("derives telephone from the claimed handle's digits, the + restored", () => {
+    const profile = profileWithHandles([
+      {
+        platform: "whatsapp",
+        handle: "593991234567",
+        status: "claimed",
+        url: "https://wa.me/593991234567",
+      },
+    ]);
+    expect(contactPointLd(profile)).toEqual({
+      "@type": "ContactPoint",
+      telephone: "+593991234567",
+      contactType: "customer service",
+    });
+  });
+
+  it("strips non-digit characters from the handle before deriving", () => {
+    const profile = profileWithHandles([
+      { platform: "whatsapp", handle: "+59 399 123 456", status: "claimed" },
+    ]);
+    expect(contactPointLd(profile)).toMatchObject({ telephone: "+59399123456" });
+  });
+
+  it("emits nothing for pending rows, whatsapp-personal rows, or no whatsapp row (additive)", () => {
+    expect(
+      contactPointLd(
+        profileWithHandles([{ platform: "whatsapp", handle: "593991234567", status: "pending" }]),
+      ),
+    ).toBeUndefined();
+    expect(
+      contactPointLd(
+        profileWithHandles([
+          { platform: "whatsapp-personal", handle: "593991234567", status: "claimed" },
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(contactPointLd(profileWithHandles([]))).toBeUndefined();
+    expect(
+      contactPointLd(
+        profileWithHandles([
+          { platform: "x", handle: "ada", status: "claimed", url: "https://x.com/ada" },
+        ]),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("a handle with no derivable digits emits nothing — the engine never invents a telephone", () => {
+    const profile = profileWithHandles([
+      { platform: "whatsapp", handle: "no-digits-here", status: "claimed" },
+    ]);
+    expect(contactPointLd(profile)).toBeUndefined();
+  });
+
+  it("several claimed whatsapp handles emit an array (consumers branch on Array.isArray)", () => {
+    const profile = profileWithHandles([
+      { platform: "whatsapp", handle: "111", status: "claimed" },
+      { platform: "whatsapp", handle: "222", status: "claimed" },
+    ]);
+    const nodes = contactPointLd(profile);
+    expect(Array.isArray(nodes)).toBe(true);
+    expect(nodes).toHaveLength(2);
+  });
+
+  it("a claimed whatsapp handle URL never enters sameAs, while other platforms still do", () => {
+    const profile = profileWithHandles([
+      {
+        platform: "whatsapp",
+        handle: "593991234567",
+        status: "claimed",
+        url: "https://wa.me/593991234567",
+      },
+      { platform: "x", handle: "ada", status: "claimed", url: "https://x.com/ada" },
+    ]);
+    expect(sameAsUrls(profile)).toEqual(["https://x.com/ada"]);
   });
 });

@@ -105,6 +105,9 @@ families:
   identity:
     display: Identity link targets
     purpose: "an identity profile that lives on another site and has NO renderable body in this engine — declared so `identity.links[].platform` is the registry's key space, not a second vocabulary (#511)"
+  messaging:
+    display: Messaging channels
+    purpose: "owner-addressed contact channels — the handle IS the channel (a WhatsApp number, D35/#571/#563); a claimed row carries the channel's contact URL and the per-channel copy and caps live in skills/, never in the engine. discord/slack/telegram stay un-bucketed until #574 buckets them"
 
 # All 49 enum members with status: member, then the declared backlog with status:
 # backlog. Member order is deliberate and IS the SPEC family-table order:
@@ -958,6 +961,45 @@ platforms:
       [
         "[OFICIAL] docs.postiz.com llms.txt, fetched 2026-09-02",
         "[WEB] simple-icons data (title=Tumblr, hex=36465D, data/simple-icons.json), fetched 2026-12-08",
+      ]
+  whatsapp:
+    status: member
+    kind: profile
+    family: messaging
+    origin: extra
+    since: v2.1
+    issue: 571
+    deploy: manual
+    hosts: [wa.me, api.whatsapp.com, web.whatsapp.com]
+    subdomain_hosts: []
+    handle_hosts: [wa.me]
+    renderer: false
+    icon: { slug: whatsapp, color: "25D366", label: WhatsApp }
+    note: "v2.1, D35 — WhatsApp Business; the handle is E.164 without `+` and a claimed row carries https://wa.me/<digits>; a claimed handle emits contactPoint (never sameAs)"
+    sources:
+      [
+        "SPEC §6 (D16) · D35 (#571/#563, operator verdict 2026-12-22)",
+        "[WEB] simple-icons data (title=WhatsApp, hex=25D366, data/simple-icons.json), fetched 2026-12-22",
+        "[OFICIAL] wa.me click-to-chat URL format (https://wa.me/<digits>), fetched 2026-12-22",
+      ]
+  whatsapp-personal:
+    status: member
+    kind: profile
+    family: messaging
+    origin: extra
+    since: v2.1
+    issue: 571
+    deploy: manual
+    hosts: [wa.me, api.whatsapp.com, web.whatsapp.com]
+    subdomain_hosts: []
+    handle_hosts: [wa.me]
+    renderer: false
+    icon: { slug: whatsapp, color: "25D366", label: WhatsApp }
+    note: "v2.1, D35 — the personal number row: declared as an identity.links[] row whose D34 visibility field gates publication (consumed, not reimplemented); never a contactPoint emitter; same mark as the Business row (Simple Icons ships no separate personal entry)"
+    sources:
+      [
+        "SPEC §6 (D16) · D35 (#571/#563, operator verdict 2026-12-22) · D34 (#586)",
+        "[WEB] simple-icons data (title=WhatsApp, hex=25D366, data/simple-icons.json), fetched 2026-12-22",
       ]
 
   # ── backlog (status: backlog — NOT enum entries; official eligibility page
