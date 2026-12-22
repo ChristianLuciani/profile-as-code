@@ -361,12 +361,16 @@ ledger, no artifact.
   --observations  YAML rows read by hand (no request made); refused with the row
                 number when a row is malformed
 Exit 1 iff a FAIL finding exists (dangling-ref or contradiction).`,
-  init: `pasco init [dir] [--flavor person|brand]
+  init: `pasco init [dir] [--flavor person|brand] [--lang <l>]
 Scaffold a ${WORKSPACE_NAME} workspace skeleton (SPEC §9): facts/identity.yaml,
 README.md, .pascorc. Minimal but pasco validate-clean. Refuses to overwrite.
   --flavor person|brand   workspace flavor (D15/§17); brand scaffolds the org
                           identity variant + socialHandles/newsletter/podcast/
                           press/audiences blocks. Default: person.
+  --lang <l>              the default language written to .pascorc defaults.lang
+                          at birth (en | es | fr; default: en) — announced on
+                          success, never silent; override later in .pascorc or
+                          per command with --lang
   dir   target directory (default: current directory)`,
   validate: `pasco validate [--json] [--workspace <path>]
 Load + validate the workspace (D12): schema violations FAIL (exit 1); drift and
@@ -980,18 +984,22 @@ async function runMain(): Promise<number> {
       process.stdout.write(`pasco ${VERSION}\n`);
       return EXIT.OK;
     case "init": {
-      const { flags, positionals } = parseCommandFlags(rest, { flavor: { type: "string" } });
+      const { flags, positionals } = parseCommandFlags(rest, {
+        flavor: { type: "string" },
+        lang: { type: "string" },
+      });
       if (flags.help === true) {
         process.stdout.write(`${COMMAND_HELP.init}\n`);
         return EXIT.OK;
       }
       if (positionals.length > 1)
-        throw new UsageError("usage: pasco init [dir] [--flavor person|brand]");
+        throw new UsageError("usage: pasco init [dir] [--flavor person|brand] [--lang <l>]");
       setJsonMode(flags.json === true);
       return runInit({
         cwd: process.cwd(),
         dir: positionals[0],
         ...(flags.flavor !== undefined ? { flavor: parseFlavor(flags.flavor) } : {}),
+        ...(flags.lang !== undefined ? { lang: flags.lang } : {}),
       });
     }
     case "validate": {
@@ -1040,6 +1048,7 @@ async function runMain(): Promise<number> {
         engineVersion: VERSION,
         schemaVersion: PROFILE_SCHEMA_VERSION,
         engineSources: readEnginePascorcSources(process.cwd(), flags.workspace, workspace),
+        pascorc: readWorkspacePascorc(workspace),
         contractDelta: flags["contract-delta"] === true,
       });
     }

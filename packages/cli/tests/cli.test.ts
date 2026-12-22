@@ -1008,6 +1008,35 @@ describe("pasco init (scaffold)", () => {
     expect(r.stderr).toContain("unknown flavor");
   });
 
+  it("--lang es writes the birth lang to .pascorc and announces it (#579)", () => {
+    const dir = join(tempDir(), "ws-es");
+    const r = run(["init", "--lang", "es", dir]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("default lang: es");
+    expect(readFileSync(join(dir, ".pascorc"), "utf8")).toContain('"lang": "es"');
+    // The workspace validates, and the resolved lang flows into the entity JSON-LD.
+    expect(run(["validate", "--workspace", dir]).code).toBe(0);
+    const e = run(["entity", "--jsonld", "--bare", "--workspace", dir]);
+    // Exit 1: a fresh scaffold declares no role: identity link, so no @id.
+    expect(e.code).toBe(1);
+    expect((JSON.parse(e.stdout) as { inLanguage?: string }).inLanguage).toBe("es");
+    expect(e.stderr).toContain('resolved lang "es"');
+  });
+
+  it("no --lang writes en and says so (#579)", () => {
+    const dir = join(tempDir(), "ws-en");
+    const r = run(["init", dir]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("default lang: en");
+    expect(readFileSync(join(dir, ".pascorc"), "utf8")).toContain('"lang": "en"');
+  });
+
+  it("exit 2 on an unknown --lang", () => {
+    const r = run(["init", "--lang", "xx", join(tempDir(), "x")]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("unknown language");
+  });
+
   it("refuses to overwrite an existing facts/", () => {
     const dir = tempDir();
     mkdirSync(join(dir, "facts"));

@@ -276,3 +276,31 @@ describe("structuredData — D27 visibility (schema v2.0)", () => {
     expect(JSON.stringify(sd.jsonLd)).not.toContain("Secret");
   });
 });
+
+describe("structuredData — inLanguage on the emitted node (#579)", () => {
+  it("carries the resolved lang on Person and Organization, and never on FAQPage", () => {
+    const person = load(workspace({ "identity.yaml": PERSON, "faq.yaml": FAQ3 }));
+    const es = structuredData(person, "es");
+    expect(es.jsonLd?.inLanguage).toBe("es");
+    expect(es.faqJsonLd).toBeDefined();
+    expect((es.faqJsonLd as unknown as Record<string, unknown>).inLanguage).toBeUndefined();
+    const en = structuredData(person, "en");
+    expect(en.jsonLd?.inLanguage).toBe("en");
+
+    const brand = load(
+      workspace({
+        "flavor.yaml": "brand\n",
+        "identity.yaml": "name: Acme Example\n",
+      }),
+    );
+    expect(structuredData(brand, "fr").jsonLd?.inLanguage).toBe("fr");
+    expect(structuredData(brand, "fr").jsonLd?.["@type"]).toBe("Organization");
+  });
+
+  it("never joins the readiness fields — no completeness score moves (#579)", () => {
+    const profile = load(workspace({ "identity.yaml": PERSON }));
+    const sd = structuredData(profile, "en");
+    expect(sd.fields).not.toHaveProperty("inLanguage");
+    expect(JSON.stringify(sd.jsonLd)).toContain('"inLanguage":"en"');
+  });
+});

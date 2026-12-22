@@ -49,6 +49,7 @@
 {
   "@context": "https://schema.org",
   "@type": "Person",
+  "inLanguage": "en",
   "name": "Elena Vasquez",
   "email": "elena@example.com",
   "image": "https://example.com/elena-vasquez.jpg",

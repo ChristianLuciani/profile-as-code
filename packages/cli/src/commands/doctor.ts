@@ -49,6 +49,7 @@ import {
 } from "../engine-gate.js";
 import { EXIT } from "../exit.js";
 import { isJsonMode, line, report } from "../output.js";
+import { defaultsLang, type Pascorc } from "../workspace.js";
 
 /** The engine that produced the line — the CLI package, not the workspace. */
 export const DOCTOR_ENGINE = "@profile-as-code/cli";
@@ -68,6 +69,9 @@ export type DoctorRequirementState = "absent" | "met" | "NOT MET" | "INVALID";
 export interface DoctorReport {
   engine: { name: typeof DOCTOR_ENGINE; version: string };
   schema: { version: string };
+  /** #579 (additive): the workspace's default lang — `.pascorc` `defaults.lang`
+   *  or `en`. Announced, never silent. */
+  defaultLang: string;
   workspace: {
     path: string;
     valid: boolean;
@@ -97,6 +101,9 @@ export interface DoctorArgs {
   /** Every `.pascorc` the workspace resolution consulted (cwd pointer +
    *  workspace), so the report matches what the gate enforces. */
   engineSources: readonly EngineConfigSource[];
+  /** The resolved workspace's own `.pascorc` — doctor reports its default lang
+   *  (#579). */
+  pascorc: Pascorc;
   /** Issue #439: include the contract delta (the `--contract-delta` flag). */
   contractDelta: boolean;
 }
@@ -176,7 +183,7 @@ function describe(reportData: DoctorReport): string {
       requirementText = `requires engine >= ${requirement.declared} (NOT MET — upgrade: ${ENGINE_UPGRADE_COMMAND}${from})`;
       break;
   }
-  return `engine ${reportData.engine.version} · schema v${reportData.schema.version} · workspace ${reportData.workspace.path} (${workspaceState}) · ${requirementText}`;
+  return `engine ${reportData.engine.version} · schema v${reportData.schema.version} · workspace ${reportData.workspace.path} (${workspaceState}) · default lang ${reportData.defaultLang} · ${requirementText}`;
 }
 
 /**
@@ -291,6 +298,7 @@ export function runDoctor(args: DoctorArgs): number {
   const data: DoctorReport = {
     engine: { name: DOCTOR_ENGINE, version: args.engineVersion },
     schema: { version: args.schemaVersion },
+    defaultLang: defaultsLang(args.pascorc),
     workspace: {
       path: args.workspace,
       valid: workspace.valid,

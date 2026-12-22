@@ -240,6 +240,8 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
     // declares no `role` keeps this key ORDER (the v1.6 deltas are the field set, not the
     // shape); `@id` slots in after `@type` when
     // present. Byte-stability is a contract (§15.1) — this order is not aesthetic.
+    // #579: `inLanguage` (the resolved lang) slots in after `@id`, before `name` —
+    // additive to the emitted node only, never to the readiness fields above.
     // Annotated so the declared `jsonLd` interface is actually enforced: without
     // it the object is built unannotated and spread into the return literal, so
     // excess/missing keys were never checked (a key emitted here but undeclared
@@ -249,6 +251,7 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
           "@context": "https://schema.org" as const,
           "@type": "Organization" as const,
           ...(entityIdValue !== undefined ? { "@id": entityIdValue } : {}),
+          inLanguage: lang,
           name: identity.name,
           ...(identity.email !== undefined ? { email: identity.email } : {}),
           ...(identity.logo ? { logo: identity.logo } : {}),
@@ -316,12 +319,14 @@ export function structuredData(profile: Profile, lang: Lang = "en"): StructuredD
   // workspace that declares no `role` keeps this key ORDER. `jobTitle`/`worksFor`
   // are the fields the OLD renderer silently dropped while geo.ts computed them — the
   // divergence this module removes; `nationality`, `jobTitle` and `worksFor` follow
-  // `address` in that order.
+  // `address` in that order. #579: `inLanguage` (the resolved lang) slots in after
+  // `@id`, before `name` — additive to the emitted node only.
   const jsonLd: StructuredDataReadiness["jsonLd"] = identity.name
     ? {
         "@context": "https://schema.org" as const,
         "@type": "Person" as const,
         ...(entityIdValue !== undefined ? { "@id": entityIdValue } : {}),
+        inLanguage: lang,
         name: identity.name,
         ...(definition ? { description: definition } : {}),
         ...(identity.email !== undefined ? { email: identity.email } : {}),

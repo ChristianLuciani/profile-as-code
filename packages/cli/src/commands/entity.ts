@@ -64,6 +64,9 @@ export interface EntitySummary {
 
 export interface EntityReport {
   schemaVersion: typeof ENTITY_SCHEMA_VERSION;
+  /** #579 (additive within v1): the resolved language BOTH modes used — the same
+   *  resolution the human header announces, so a machine consumer never guesses. */
+  lang: Lang;
   entity: EntitySummary;
   gaps: EntityGap[];
   /** Always null in `--json`: the artifact is emitted by `--jsonld` (§7.2). */
@@ -97,6 +100,7 @@ export function entityReport(profile: LoadedProfile, lang: Lang = "en"): EntityR
 
   return {
     schemaVersion: ENTITY_SCHEMA_VERSION,
+    lang,
     entity: {
       id: readiness.fields.id ?? null,
       type: readiness.entityType,
@@ -243,6 +247,11 @@ export function runEntity(args: EntityArgs): number {
     }
     const nodes = jsonLdNodes(view);
     const artifact = args.bare ? jsonLdBareNodes(nodes) : jsonLdBlocks(nodes);
+    // #579: the resolved lang is announced on STDERR — the stdout artifact stays
+    // paste-ready bytes (a header line would corrupt the copy-paste).
+    process.stderr.write(
+      `pasco entity --jsonld: resolved lang "${args.lang}" (--lang > .pascorc defaults.lang > en default)\n`,
+    );
     if (args.out !== undefined) {
       const failure = writeArtifact(args.out, `${artifact}\n`, args.force);
       if (failure !== undefined) {
@@ -250,7 +259,7 @@ export function runEntity(args: EntityArgs): number {
           error: { kind: "write", message: failure },
         });
       }
-      process.stdout.write(`wrote ${args.out}\n`);
+      process.stdout.write(`wrote ${args.out} (lang: ${args.lang})\n`);
     } else {
       process.stdout.write(`${artifact}\n`);
     }
@@ -262,7 +271,7 @@ export function runEntity(args: EntityArgs): number {
     return report("entity", hasId, exitCode, { data: view });
   }
 
-  section(`entity — the schema.org projection (${view.entity.type})`);
+  section(`entity — the schema.org projection (${view.entity.type} · lang: ${args.lang})`);
   line(
     `  @id:    ${
       view.entity.id ??

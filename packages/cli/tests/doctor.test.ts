@@ -125,6 +125,8 @@ interface Envelope {
   data?: {
     engine: { name: string; version: string };
     schema: { version: string };
+    /** #579: the workspace default lang (additive). */
+    defaultLang?: string;
     workspace: {
       path: string;
       valid: boolean;
@@ -171,6 +173,23 @@ describe("pasco doctor — engine · schema · workspace", () => {
     expect(lines[0]).toContain(`schema v${schemaVersion()}`);
     expect(lines[0]).toContain(`workspace ${dir} (valid)`);
     expect(lines[0]).toContain("engine requirement absent");
+  });
+
+  it("reports the workspace default lang — announced, never silent (#579)", () => {
+    const dir = workspaceCopy();
+    const en = run(["doctor", "--workspace", dir]);
+    expect(en.code).toBe(0);
+    expect(en.stdout).toContain("default lang en");
+    expect(doctor([], dir).data?.defaultLang).toBe("en");
+    // A .pascorc defaults.lang overrides the en default — and doctor says so.
+    writeFileSync(
+      join(dir, ".pascorc"),
+      `${JSON.stringify({ workspace: ".", defaults: { lang: "es" } })}\n`,
+    );
+    const es = run(["doctor", "--workspace", dir]);
+    expect(es.code).toBe(0);
+    expect(es.stdout).toContain("default lang es");
+    expect(doctor([], dir).data?.defaultLang).toBe("es");
   });
 
   it("emits the frozen --json view inside the standard envelope", () => {
