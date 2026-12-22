@@ -39,7 +39,15 @@
  *     (`fail-canonical-surface-unknown`);
  *   - a stale bare version inside a FENCE still fails: a code block is content a
  *     reader copies, and the README's tree diagram is the fence the defect
- *     actually lived in (`fail-stale-bare-fenced`).
+ *     actually lived in (`fail-stale-bare-fenced`);
+ *   - the R2 boundary is pinned on both sides (PR #595 review F1): a bare
+ *     version at the END of a sentence still fails (`fail-stale-bare-sentence`),
+ *     a dotted quad is not a version (`pass-dotted-quad`), a bare version that
+ *     is not the CLI's fails unless the surface declares the form in `allow`
+ *     (`fail-bare-form-not-allowed`) and passes when it does
+ *     (`pass-bare-allowed-form`), an `allow` form that matches nothing warns
+ *     without failing (`pass-allow-unused`), and a malformed `allow` entry is
+ *     refused (`fail-registry-allow-invalid`).
  *
  * Two invariants of the harness itself, copied from the gates above:
  * `tree_files` asserts the fixture tree is complete (a fixture file that is

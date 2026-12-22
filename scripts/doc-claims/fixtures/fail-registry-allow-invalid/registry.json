@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [
+    {
+      "path": "README.md",
+      "reason": "fixture",
+      "trigger": "fixture",
+      "allow": [{ "form": "22.14.0", "reason": "missing trigger" }]
+    }
+  ]
+}
