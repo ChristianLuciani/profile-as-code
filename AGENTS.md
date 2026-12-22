@@ -106,9 +106,16 @@ per-user private repo (`profile-data`), scaffolded from the template
     of three legal forms, defined here and enforced by `scripts/state-claims`: an
     `evidence:` anchor with its sha, a `gen:` block that re-derives the figure, or
     a pointer to the claim's home (issue, path, or the command that produced the
-    reading). Cita con fecha + sha o genera; no parafrasees el tracker. The gate is
-    `node scripts/state-claims/check.mjs --check` (CI); `--report` prints what the
-    rest of the corpus still owes.
+    reading — `pasco` included). Cita con fecha + sha o genera; no parafrasees el
+    tracker. The enforcement's exact semantics are part of this rule and live in
+    the gate's header (`scripts/state-claims/check.mjs`): fenced code blocks are
+    examples, not claims; a `>` paragraph cites its own lines; a citation may wrap
+    across a line pair; a table header row is not a claim; the enforced vocabulary
+    is the corpus's Spanish status prose plus the ✅/⚠️/🚧 emoji (❌ is declared
+    absent pending the comparison-table decision) — English status words are not
+    enforced, and widening the vocabulary is a decision, not a default. The gate
+    is `node scripts/state-claims/check.mjs --check` (CI); `--report` prints what
+    the rest of the corpus still owes.
 
 ## Commands
 

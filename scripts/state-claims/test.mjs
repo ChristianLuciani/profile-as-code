@@ -234,6 +234,45 @@ check("a citation wrapped BELOW the claim word clears it (F7)", () => {
   equal(scanSurface("docs/ROADMAP.md", source).findings.length, 0, "clean");
 });
 
+check("a body row before a bare --- divider is NOT silenced (pass 2 F1)", () => {
+  // PR #559 review pass 2 F1: the pass-1 fix anchored the separator but left the
+  // current-line condition as "any pipe" — a status table's last body row stayed
+  // invisible whenever a divider followed the table. A bare --- is not a GFM
+  // delimiter row (no pipes), so it must not skip anything.
+  equal(
+    scanSurface("docs/ROADMAP.md", "| M7 | cerrado |\n---\n").findings.length,
+    1,
+    "body row before divider",
+  );
+  const table = ["| Milestone | Estado |", "|---|---|", "| M7 | cerrado |", "---"].join("\n");
+  equal(scanSurface("docs/ROADMAP.md", table).findings.length, 1, "last body row before divider");
+});
+
+check("provenance refuses non-repo slash tokens and accepts pasco (pass 2 F2/F3)", () => {
+  // F2: `foo/bar` / `and/or` pointed nowhere a reader can check.
+  equal(
+    scanSurface("docs/ROADMAP.md", "The milestone is cerrado `foo/bar`.").findings.length,
+    1,
+    "foo/bar refused",
+  );
+  equal(
+    scanSurface("docs/ROADMAP.md", "The milestone is cerrado `and/or`.").findings.length,
+    1,
+    "and/or refused",
+  );
+  equal(
+    scanSurface("docs/ROADMAP.md", "The milestone is cerrado `docs/research/`.").findings.length,
+    0,
+    "real root accepted",
+  );
+  // F3: the repo's own CLI is a legal "command that produced the reading".
+  equal(
+    scanSurface("docs/ROADMAP.md", "Run `pasco doctor` — 3 checks pendientes.").findings.length,
+    0,
+    "pasco accepted",
+  );
+});
+
 check("usage errors fail closed through the real CLI (F6)", () => {
   // PR #559 review F6: --root without a value resolved to cwd, --root --check
   // consumed the flag as the value, and a null allowlist crashed with a

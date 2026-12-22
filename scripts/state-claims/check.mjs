@@ -56,6 +56,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     TOML-SUPPORT.md findings are comparison cells, and refining the
  *     heuristic is a follow-up decision, not ten citation edits (PR #559
  *     review F10);
+ *   - the emoji class is ✅/⚠️/🚧 only: ❌ is deliberately absent for now
+ *     (adding it would flood the comparison cells — the same follow-up), which
+ *     splits tables like docs/ci-cd.md's protection settings into flagged ✅
+ *     rows and invisible ❌ rows. Declared asymmetry, pending that decision
+ *     (PR #559 review pass 2 F4);
+ *   - fenced code blocks are skipped as examples, never claims — declared
+ *     design; a fenced "expect X.Y.Z" a reader copies is invisible to this
+ *     gate (the doc-claims gate scans fences for version claims; the two
+ *     gates divide the labor deliberately).
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
@@ -113,8 +122,11 @@ const PROVENANCE = [
   /\[[^\]]*\]\([^)]*#\d+\)/, // a Markdown link to an issue/PR
   /(^|[\s([*_`>])#\d+\b/, // an issue/PR reference, with or without markup around it
   /`[A-Za-z0-9_][A-Za-z0-9_./-]*\.(md|json|ya?ml|toml|ts|mjs|py|tsx|sh)`/i, // a file path
-  /`[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+`/, // a directory path
-  /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq)\b[^`]*`/i, // the command that produced it
+  // A directory path must start at a root this repo actually has — any
+  // backticked token with a slash (`foo/bar`, `and/or`) pointed nowhere a
+  // reader can check (PR #559 review pass 2 F2).
+  /`((docs|scripts|packages|skills|schema|platforms|templates|site|\.github)\/[A-Za-z0-9_.\/-]+)`/,
+  /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b[^`]*`/i, // the command that produced it (`pasco` included — pass 2 F3)
   /\[(OFICIAL|EXPERTO|BENCHMARK|WEB)\][^\n]*20\d\d-\d\d-\d\d/i, // a dated source (rule 3)
 ];
 
@@ -205,12 +217,15 @@ export function scanSurface(file, source) {
     if (inGen) continue; // generated: re-derived by a script, never typed
     // A table header names the columns, not a state — but ONLY a real header:
     // the current line must be a table row and the next a FULL separator row
-    // (PR #559 review F4 — the old unanchored regex silenced any claim before
-    // any dash-led line: `---` dividers, setext underlines, even `---texto`).
+    // that carries pipes (a bare `---` divider is not a GFM delimiter —
+    // PR #559 review pass 2 F1: the pass-1 fix anchored the separator but left
+    // the current-line condition as "any pipe", so a status table's last body
+    // row stayed invisible whenever a divider followed the table).
+    const next = i + 1 < lines.length ? lines[i + 1] : "";
     const separatorBelow =
-      i + 1 < lines.length &&
       /\|/.test(raw) &&
-      /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1]);
+      /\|/.test(next) &&
+      /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(next);
     if (separatorBelow) continue;
     if (!isClaim(raw)) continue;
     if (ANCHOR.test(logical) || hasProvenance(logical)) continue;
@@ -359,18 +374,30 @@ async function main() {
     const surfaces = collectSurfaces(root);
     const entries = loadAllowlist(root);
     const model = census(surfaces, entries);
-    verdict(model, { check });
-
+    // Print the whole model before judging it (PR #559 review pass 2 F6): the
+    // old output hid suppressed findings in every mode and hid non-gated
+    // findings in --check (CI) — the debt was declared in prose but invisible
+    // on the gate's own output surface.
     for (const entry of model.unused) {
       console.log(
         `W-ALLOWLIST-UNUSED: ${entry.path} — suppresses no finding; remove the entry (${entry.removalTrigger})`,
       );
     }
-    if (!check) {
-      for (const finding of model.findings) {
-        console.log(`W-STATE-CLAIM: ${finding.file}:${finding.line} → ${finding.text}`);
+    for (const entry of entries) {
+      if ((entry.suppressed ?? 0) > 0) {
+        console.log(
+          `W-ALLOWLIST-SUPPRESSED: ${entry.path} — ${entry.suppressed} finding(s) suppressed by declaration; removal trigger: ${entry.removalTrigger}`,
+        );
       }
     }
+    for (const finding of model.findings) {
+      const gated = check && CHECK_SURFACES.includes(finding.file);
+      console.log(
+        `${gated ? "E-STATE-CLAIM" : "W-STATE-CLAIM"}: ${finding.file}:${finding.line} → ${finding.text}`,
+      );
+    }
+    verdict(model, { check });
+
     const mode = check ? "check" : "report";
     const gated = model.findings.filter((entry) => CHECK_SURFACES.includes(entry.file)).length;
     const reported = model.findings.length - gated;
