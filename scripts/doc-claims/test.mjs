@@ -40,26 +40,43 @@
  *   - a stale bare version inside a FENCE still fails: a code block is content a
  *     reader copies, and the README's tree diagram is the fence the defect
  *     actually lived in (`fail-stale-bare-fenced`);
- *   - the R2 boundary is pinned on both sides (PR #595 review F1): a bare
- *     version at the END of a sentence still fails (`fail-stale-bare-sentence`),
- *     a dotted quad is not a version (`pass-dotted-quad`), a bare version that
- *     is not the CLI's fails unless the surface declares the form in `allow`
- *     (`fail-bare-form-not-allowed`) and passes when it does
- *     (`pass-bare-allowed-form`), an `allow` form that matches nothing warns
- *     without failing (`pass-allow-unused`), and a malformed `allow` entry is
- *     refused (`fail-registry-allow-invalid`).
+ *   - the R2 boundary is pinned on both sides (PR #595 review F1, pass 3 F2): a
+ *     bare version at the END of a sentence still fails
+ *     (`fail-stale-bare-sentence`), an `@`-attached install form fails too
+ *     (`fail-at-attached-form`) and is tolerated when it names the shipping
+ *     version (`pass-at-attached-current`), a dotted quad is not a version
+ *     (`pass-dotted-quad`), a bare version that is not the CLI's fails unless
+ *     the surface declares the form in `allow` (`fail-bare-form-not-allowed`)
+ *     and passes when it does (`pass-bare-allowed-form`), an `allow` form that
+ *     matches nothing warns without failing (`pass-allow-unused`), and a
+ *     malformed `allow` entry is refused (`fail-registry-allow-invalid`).
  *
  * Two invariants of the harness itself, copied from the gates above:
  * `tree_files` asserts the fixture tree is complete (a fixture file that is
  * gitignored never reaches a clean clone, and a partial fixture can pass in
- * void), and the LAST case runs the no-`--root` enumeration against this
+ * void), `contains`/`notContains` are shape-validated before iterating (a
+ * string would iterate characters and pass vacuously — PR #595 review pass 3,
+ * F7), and the LAST cases run the no-`--root` enumeration against this
  * repository — the git-index path and the production registry — so both
  * enumerations are exercised and the committed registry is proven to hold.
+ * `fallbackCase` runs one tree WITHOUT an index from a copy outside any
+ * repository; `voidPassCase` pins the two enumeration holes a review found
+ * (pass 3, F3/F4): an untracked tree INSIDE a repository must not pass in
+ * void on an empty index, and a tracked dotfile must be excluded on both
+ * paths.
  *
  * Zero dependencies, `node scripts/doc-claims/test.mjs`.
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -115,12 +132,24 @@ for (const name of cases) {
   const result = spawnSync(
     process.execPath,
     [checkPath, "--root", treeDir, "--registry", registryPath, "--walk"],
-    { encoding: "utf8" },
+    // Bounded like the gate's own subprocess calls (PR #595 review pass 3, F6):
+    // an overflow or a hang fails as itself, not as a confusing null status.
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },
   );
   const output = `${result.stdout}${result.stderr}`;
   const problems = [];
   if (result.status !== expect.exit) {
     problems.push(`exit ${result.status} != expected ${expect.exit}`);
+  }
+  // Shape-validated before iterating (PR #595 review pass 3, F7): a string
+  // instead of an array would iterate characters and pass vacuously — the
+  // refusal the fixture exists to prove would silently go unproven.
+  for (const key of ["contains", "notContains"]) {
+    if (expect[key] !== undefined && !Array.isArray(expect[key])) {
+      problems.push(
+        `_expect.json "${key}" must be an array of strings, got ${JSON.stringify(expect[key])}`,
+      );
+    }
   }
   for (const needle of expect.contains ?? []) {
     if (!output.includes(needle)) problems.push(`output is missing ${JSON.stringify(needle)}`);
@@ -173,6 +202,8 @@ function fallbackCase() {
     const run = (args) => {
       const result = spawnSync(process.execPath, [checkPath, "--root", copy, ...args], {
         encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 60_000,
       });
       return { status: result.status, output: `${result.stdout}${result.stderr}` };
     };
@@ -204,10 +235,106 @@ function fallbackCase() {
 fallbackCase();
 
 /**
+ * The void-pass and dotfile pins (PR #595 review pass 3, F3 and F4). An
+ * untracked tree INSIDE a git repository enumerates to an EMPTY index list,
+ * which `[] ?? walk` read as present — a PASS in void, so the fallback case
+ * above could not distinguish a real fallback from a void pass when TMPDIR
+ * landed inside a repo. The gate now treats an empty index enumeration as no
+ * index and walks. And a TRACKED dotfile (`.*.md`) was scanned by the index
+ * path while the walk skipped it — the two enumerations disagreed on the
+ * verdict; both now apply the same visibility predicate `link-check` uses.
+ *
+ * The tree is `fail-stale-bare` (a stale bare claim on the README), copied
+ * into a fresh `git init` repository. Three assertions, each of which fails on
+ * the pre-fix code:
+ *   1. untracked, EMPTY registry: the no-`--walk` run must report the same
+ *      corpus as the walked run — not "0 live document(s)" (the void pass);
+ *   2. untracked, the fixture's registry (README declared): the no-`--walk`
+ *      run must report the real finding (`E-DOC-CLAIM-FORM`), not the
+ *      membership refusal an empty corpus produced before;
+ *   3. every file TRACKED plus a `.hidden.md` carrying a stale canonical
+ *      claim: index path and walk must agree byte-for-byte, and neither may
+ *      name the hidden file.
+ */
+function voidPassCase() {
+  const source = path.join(fixturesDir, "fail-stale-bare");
+  const repo = mkdtempSync(path.join(tmpdir(), "doc-claims-void-"));
+  const run = (registryPath, args) => {
+    const result = spawnSync(
+      process.execPath,
+      [checkPath, "--root", repo, "--registry", registryPath, ...args],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },
+    );
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), repo, { recursive: true });
+    const fixtureRegistry = path.join(repo, "registry.json");
+    cpSync(path.join(source, "registry.json"), fixtureRegistry);
+    const emptyRegistry = path.join(repo, "empty-registry.json");
+    writeFileSync(emptyRegistry, "{}\n");
+    if (git("init", "-q").status !== 0) {
+      problems.push("git init failed — the void-pass pin needs a real repository");
+    } else {
+      // 1. untracked + empty registry: no void pass.
+      const emptyUntracked = run(emptyRegistry, []);
+      const emptyWalked = run(emptyRegistry, ["--walk"]);
+      if (emptyUntracked.output !== emptyWalked.output) {
+        problems.push(
+          `empty-index run reported a different corpus than the walk (void pass?):\n${emptyUntracked.output.trimEnd()}\n--- walked ---\n${emptyWalked.output.trimEnd()}`,
+        );
+      }
+      if (emptyWalked.output.includes("0 live document(s)")) {
+        problems.push("the walked run itself scanned 0 documents — the pin tree is wrong");
+      }
+      // 2. untracked + declared registry: the real finding, not a membership refusal.
+      const declaredUntracked = run(fixtureRegistry, []);
+      if (!declaredUntracked.output.includes("E-DOC-CLAIM-FORM")) {
+        problems.push(
+          `untracked tree inside a repo did not report the stale bare claim:\n${declaredUntracked.output.trimEnd()}`,
+        );
+      }
+      // 3. tracked dotfile: both enumerations agree and exclude it.
+      writeFileSync(path.join(repo, ".hidden.md"), "See @profile-as-code/cli@0.1.0 here\n");
+      if (git("add", "-A").status !== 0) {
+        problems.push("git add failed — the dotfile pin needs tracked files");
+      } else {
+        const indexed = run(fixtureRegistry, []);
+        const walked = run(fixtureRegistry, ["--walk"]);
+        if (indexed.output !== walked.output) {
+          problems.push(
+            `index path and walk disagree on a tracked dotfile:\n${indexed.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`,
+          );
+        }
+        if (indexed.output.includes(".hidden.md") || walked.output.includes(".hidden.md")) {
+          problems.push("a hidden dotfile was scanned — isVisible must exclude it on both paths");
+        }
+      }
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL void-pass/dotfile pins: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   void-pass + dotfile pins (empty index walks; hidden excluded on both paths)");
+  }
+}
+
+voidPassCase();
+
+/**
  * The production case: the no-`--root` run reads the git INDEX and the
  * committed `registry.json`.
  */
-const production = spawnSync(process.execPath, [checkPath], { encoding: "utf8" });
+const production = spawnSync(process.execPath, [checkPath], {
+  encoding: "utf8",
+  maxBuffer: 64 * 1024 * 1024,
+  timeout: 60_000,
+});
 const productionOutput = `${production.stdout}${production.stderr}`;
 const productionProblems = [];
 if (production.status !== 0) productionProblems.push(`exit ${production.status} != 0`);
