@@ -325,6 +325,18 @@ describe("scaffolded README references (#385)", () => {
     expect(brand.readme).toContain("https://github.com/ChristianLuciani/profile-as-code");
   });
 
+  // #566: a reader who lost the terminal output still finds the default home
+  // and the nested-repo pointer in the README (rule 9: no repo-relative paths).
+  it("both READMEs carry the default home and the nested-repo pointer (#566)", () => {
+    for (const flavor of [undefined, "brand"] as const) {
+      const { readme } = scaffold(flavor);
+      expect(readme).toContain('.pascorc` = `{"workspace": "presence"}');
+      expect(readme).toContain(
+        flavor === "brand" ? "profile-data-<brand-slug>" : "profile-data-<handle>",
+      );
+    }
+  });
+
   // #389: the scaffold is one of the three on-ramps to the reference. The
   // pointer names the three questions and lands on the package page — a URL the
   // reader can open, never a repository path (rule 9).

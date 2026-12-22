@@ -1019,6 +1019,39 @@ describe("pasco init (scaffold)", () => {
     expect(brand.stdout).toContain("pasco init <dir>");
   });
 
+  it("prints the default home per flavor (#566)", () => {
+    const person = run(["init", join(tempDir(), "p")]);
+    expect(person.code).toBe(0);
+    expect(person.stdout).toContain("profile-data-<handle>");
+    const brand = run(["init", "--flavor", "brand", join(tempDir(), "b")]);
+    expect(brand.code).toBe(0);
+    expect(brand.stdout).toContain("profile-data-<brand-slug>");
+  });
+
+  it("prints the repo-root pointer setup when nested in a git repo — and the pointer works (#566)", () => {
+    const repo = tempDir();
+    git(repo, ["init", "-q", "-b", "main"]);
+    const ws = join(repo, "presence");
+    const r = run(["init", "--flavor", "brand", ws]);
+    expect(r.code).toBe(0);
+    // The two-line setup names the pointer file and its exact contents.
+    expect(r.stdout).toContain(join(repo, ".pascorc"));
+    expect(r.stdout).toContain('{"workspace": "presence"}');
+    // Following the printed pointer: commands run from the repo root, no flag.
+    writeFileSync(join(repo, ".pascorc"), '{"workspace": "presence"}\n');
+    const v = run(["validate"], repo);
+    expect(v.code).toBe(0);
+    expect(v.stdout).toContain("valid");
+  });
+
+  it("prints no pointer setup when the target is the repo root itself (#566)", () => {
+    const repo = tempDir();
+    git(repo, ["init", "-q", "-b", "main"]);
+    const r = run(["init", repo]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).not.toContain("repo setup");
+  });
+
   it("--lang es writes the birth lang to .pascorc and announces it (#579)", () => {
     const dir = join(tempDir(), "ws-es");
     const r = run(["init", "--lang", "es", dir]);

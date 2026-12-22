@@ -12,7 +12,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import type { Flavor, Lang } from "@profile-as-code/core";
 import { FACTS_DIR, LEGACY_FACTS_DIR, PROFILE_SCHEMA_VERSION } from "@profile-as-code/core";
 import { parseLang } from "../contract.js";
@@ -145,6 +145,13 @@ Three grains, one per area — nothing nests one inside another:
 - \`posts/\` — the stream, created by \`pasco post\`: seeds + per-channel projections; never identity facts
 - \`.pascorc\` — workspace config (defaults)
 
+## Nested in a larger repo?
+
+The default home is \`profile-data-<handle>\` — a folder you own; a git repo is
+the recommended home. If this workspace lives inside a larger repo (e.g.
+\`<repo>/presence/\`), write \`<repo>/.pascorc\` = \`{"workspace": "presence"}\` so
+every command runs from the repo root with no \`--workspace\` flag.
+
 ## Skills
 
 The platform playbooks ship with \`pasco\`, outside this workspace. Run this from
@@ -197,6 +204,13 @@ Three grains, one per area — nothing nests one inside another:
 - \`profiles/<platform>/variants/\` — chosen variant bodies (INPUT; preserved by build)
 - \`posts/\` — the stream, created by \`pasco post\`: seeds + per-channel projections; never identity facts
 - \`.pascorc\` — workspace config (defaults)
+
+## Nested in a larger repo?
+
+The default home is \`profile-data-<brand-slug>\` — one workspace per identity; a
+git repo is the recommended home. If this workspace lives inside a larger repo
+(e.g. \`<repo>/presence/\`), write \`<repo>/.pascorc\` = \`{"workspace": "presence"}\`
+so every command runs from the repo root with no \`--workspace\` flag.
 
 ## Skills
 
@@ -267,6 +281,19 @@ const BRAND_FILES: Record<string, string> = {
   "flavor.yaml": FLAVOR_BRAND_TEMPLATE,
 };
 
+/** The nearest enclosing git repository root at or above `dir` (`.git` may be a
+ *  directory or a worktree pointer file), or null. Bounded by the filesystem
+ *  root — a detection, never a guess about the user's filesystem (#566). */
+function findGitRoot(dir: string): string | null {
+  let current = resolve(dir);
+  for (;;) {
+    if (existsSync(join(current, ".git"))) return current;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
 /** `pasco init [dir] [--flavor person|brand] [--lang <l>]` — scaffold into <dir> (default: cwd). Refuses to overwrite. */
 export function runInit(args: InitArgs): number {
   const dir = resolve(args.cwd, args.dir ?? ".");
@@ -327,7 +354,30 @@ export function runInit(args: InitArgs): number {
       ? "  flavor: brand — a person workspace (the default) is: pasco init <dir>"
       : "  flavor: person (the default) — a brand/org workspace is: pasco init --flavor brand <dir>",
   );
+  // #566: the one-line default answer to "where do I put it and what do I call it".
+  line(
+    brand
+      ? "  default home: profile-data-<brand-slug> — one workspace per identity; a git repo is the recommended home"
+      : "  default home: profile-data-<handle> — a folder you own; a git repo is the recommended home",
+  );
   for (const t of targets) line(`  created ${t.path}`);
+  // #566: a workspace nested inside an existing repo gets the two-line pointer
+  // setup — printed, never written outside the scaffolded directory (D14).
+  const gitRoot = findGitRoot(dir);
+  if (gitRoot !== null && gitRoot !== dir) {
+    const subdir = relative(gitRoot, dir).split(sep).join("/");
+    const pointer = join(gitRoot, ".pascorc");
+    if (existsSync(pointer)) {
+      line(
+        `  nested in repo ${gitRoot}: ${pointer} already exists — point its "workspace" at "${subdir}" to run from the repo root`,
+      );
+    } else {
+      line(`  repo setup 1/2: this workspace lives at ${gitRoot}/${subdir} (already created)`);
+      line(
+        `  repo setup 2/2: write ${pointer} = {"workspace": "${subdir}"} — then every command runs from the repo root with no --workspace flag`,
+      );
+    }
+  }
   // #579: the default lang is announced, never silent — with the one-line override.
   line(
     args.lang === undefined

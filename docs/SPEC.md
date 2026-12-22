@@ -2270,6 +2270,17 @@ profile-data/
 without copying it. The engine only writes to the workspace when the user runs `pasco refine`
 and picks a variant.
 
+**Naming and nesting are printed, not guessed** (#566): `pasco init` prints the default home per
+flavor — `profile-data-<handle>` (person) · `profile-data-<brand-slug>` (brand), the §9.1 family —
+and, when the target sits inside an existing git repository, the two-line pointer setup
+(`<repo>/.pascorc` = `{"workspace": "<subdir>"}`). **Decision (#566, item 4): `resolveWorkspace`
+does NOT walk up from cwd to the nearest `.pascorc`** — the pointer file is the mechanism (the
+minimal fix, already working: the pointer resolves relative to the file's directory); an upward
+search would change D14's configured-path model, so it is explicitly not done. `init` prints the
+pointer and never writes outside the scaffolded directory. **Decision (#566, item 5): `init`
+writes no `package.json` scripts** — the command cycle is declared in the generated README,
+AGENTS.md and `--help` instead.
+
 Private by default (GitHub private repo or local git). Never part of the public product repo.
 
 ## 10. templates/ in the product repo — clarification
