@@ -715,6 +715,7 @@ pasco build [platform] [--lang]      # deterministic base texts per platform+lan
 pasco preview [--out <dir>] [--no-open]  # ONE self-contained HTML page, opened locally (#282)
 pasco edit <contract-path> [--set <text> [--check]]  # read / preview / write one field (epic #247)
 pasco edit --list [<block>]          # every contract path this workspace has, read-only (#411)
+pasco contract [<dot.path>] [--json] # the contract on screen, offline (#568)
 pasco diff [--json]                  # what changed since the last release tag
 ```
 
@@ -773,9 +774,40 @@ pasco diff [--json]                  # what changed since the last release tag
   `diff.tagPattern` to the tag convention your workspace uses.
 
 All commands accept `--json` for machine-readable output, and `--workspace <path>`
-to target a workspace other than the one in `.pascorc`.
+to target a workspace other than the one in `.pascorc` — except `pasco contract`,
+which reads the CLI's own contract and refuses `--workspace` (there is no
+workspace to target).
 
 ---
+
+### Read the contract itself (`pasco contract`, #568)
+
+Before you break a rule to learn it, ask the engine. `pasco contract` prints
+what the CLI's own contract says — offline, no workspace, no network — derived
+from the profile schema, never a hand-written table (a parity test fails when
+the projection and the schema disagree):
+
+```sh
+pasco contract                      # every root property: type · required/optional ·
+                                    # flavor applicability · enum values · limits ·
+                                    # one minimal valid example
+pasco contract identity.links       # scope to a field or subtree
+pasco contract identity.links.url   # arrays auto-descend into their items
+pasco contract identity.definition  # a langMap + its per-lang value rows
+pasco contract --json               # the same data, frozen shape, no prose
+```
+
+Each row answers the questions that otherwise cost a failed `validate`: which
+platforms exist (`pasco contract socialHandles` prints the platform enum),
+whether a `mailto:` is legal in `links[]` (`pasco contract identity.links.url`
+prints the `^https?://` pattern), the max length of `identity.definition`
+(160 chars per value), whether `identity.email` exists (it does —
+`pasco contract identity` lists it), and the link `role` enum. An unknown path
+is a usage error (exit 2) that names the nearest existing path. Flavor
+applicability comes from the schema's own narration: a leading
+`(additive, brand)` description tag marks a brand-only block, inherited by its
+children — JSON Schema has no flavor-conditional, so the tag is the
+machine-readable signal.
 
 ### See it without publishing it (`pasco preview`, #282)
 

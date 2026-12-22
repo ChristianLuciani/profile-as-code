@@ -120,7 +120,9 @@ export {
 } from "./generated/platforms.gen.js";
 /** The profile-contract version this build validates — generated from the schema
  *  `$id` (D3, issue #348); `pasco doctor` reports it. */
-export { PROFILE_SCHEMA_VERSION } from "./generated/schema.zod.js";
+/** The raw contract bytes this build was generated from — generated into the
+ *  same module (issue #568, D19); the schema reader projects them offline. */
+export { PROFILE_SCHEMA_RAW, PROFILE_SCHEMA_VERSION } from "./generated/schema.zod.js";
 /** The GEO index's basis version + the report (SPEC §8, #433): a consumer that
  *  quotes `score` compares `basis`, and `measured: false` says it was not
  *  observed from citations. */
@@ -201,6 +203,11 @@ export {
   registryCheck,
   VERIFY_MODES,
 } from "./registry.js";
+export type { ContractLimits, ContractRow, ContractView } from "./schema-reader.js";
+/** The contract reader (issue #568, SPEC §7 `pasco contract`): the schema
+ *  projected into printable rows — type · required · flavors · enum · limits ·
+ *  one minimal valid example. Derived, never hand-written (rule 2). */
+export { contractPaths, readContract, UnknownContractPathError } from "./schema-reader.js";
 export type {
   OmissionReason,
   SelectionBlock,

@@ -187,7 +187,14 @@ function normalizeCappedLangMaps(node: JsonNode, capped: JsonNode[]): JsonNode {
 
 // ---------------------------------------------------------------------------
 
-const raw = JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as JsonNode & {
+// Issue #568 (D19): the RAW schema bytes are emitted into the generated module
+// below (`PROFILE_SCHEMA_RAW`) so `pasco contract` can read the contract offline
+// in a published install — the package ships no `schema/` directory. The bytes
+// must be the PRISTINE file: the generation flow below mutates `raw.$defs`
+// (langMap normalization), so the source text is captured once here and parsed
+// again for the emitted block.
+const SCHEMA_SOURCE = readFileSync(SCHEMA_PATH, "utf8");
+const raw = JSON.parse(SCHEMA_SOURCE) as JsonNode & {
   $defs?: Record<string, unknown>;
 };
 
@@ -367,7 +374,28 @@ export const PROFILE_SCHEMA_VERSION = ${JSON.stringify(schemaVersion)};
 `;
 
 mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(OUT_PATH, `${BANNER}${withKeyGuard}${PLATFORM_VALUES_BLOCK}${FOOTER}`, "utf8");
+
+/** Issue #568 (D19): the pristine contract bytes as a runtime value. `pasco
+ *  contract` reads them offline — the published package ships no `schema/`
+ *  directory, so the reader needs the bytes embedded. Emitted into THIS file
+ *  (not a sibling) so the existing D3 freshness gate (`git diff --exit-code
+ *  packages/core/src/generated/schema.zod.ts`) covers the raw copy exactly
+ *  like the Zod above. Never hand-edit: regenerate with `pnpm gen:zod`. */
+const RAW_SCHEMA_BLOCK = `
+/* ---------------------------------------------------------------------------
+ * The raw contract (issue #568, D19) — generated from schema/profile.schema.json,
+ * byte-identical to the file (parsed and re-serialized; key order preserved).
+ * \`pasco contract\` reads the contract offline from this copy. Never hand-edit:
+ * regenerate with \`pnpm gen:zod\`.
+ * ------------------------------------------------------------------------- */
+export const PROFILE_SCHEMA_RAW: unknown = ${JSON.stringify(JSON.parse(SCHEMA_SOURCE), null, 2)};
+`;
+
+writeFileSync(
+  OUT_PATH,
+  `${BANNER}${withKeyGuard}${PLATFORM_VALUES_BLOCK}${FOOTER}${RAW_SCHEMA_BLOCK}`,
+  "utf8",
+);
 console.log(
   `gen-zod: wrote ${OUT_PATH} (${langMapCount} langMap key-guards applied, ` +
     `${platformValues.length} platform values exported, schema v${schemaVersion})` +
