@@ -23,12 +23,12 @@ import { line, report, section } from "../output.js";
 import { CLI_VERSION } from "../version.js";
 import { WORKSPACE_NAME } from "../workspace.js";
 
-const FLAVOR_BRAND_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ flavor (D15/§17)
+const FLAVOR_BRAND_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ flavor
 # The file value IS the root value: a bare scalar (file name = root property).
 brand
 `;
 
-const IDENTITY_TEMPLATE = `# ${WORKSPACE_NAME} workspace — facts/ identity (contract: schema/profile.schema.json)
+const IDENTITY_TEMPLATE = `# ${WORKSPACE_NAME} workspace — facts/ identity
 # Only "name" is required. Comments are examples — uncomment and adapt.
 name: Your Name
 # location: City, Country
@@ -42,46 +42,58 @@ name: Your Name
 #     url: https://linkedin.com/in/you
 `;
 
-const BRAND_IDENTITY_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ identity (contract: schema/profile.schema.json)
-# Brand flavor (D15/§17): name is the display name; orgName is the legal name
-# when it differs. mission/tagline are langMaps (EN required).
+const BRAND_IDENTITY_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ identity
+# Edit this file: uncomment and adapt the examples — the comments are the contract.
+# name is the display name; orgName is the legal name when it differs.
 name: Your Brand
 # orgName: Your Brand Legal
 # logo: https://brand.example/logo.png
+#   square icon for structured data (>= 112 px); the README header image is a
+#   renderer concern, not this field
 # established: 2026-01-01
+# definition:     # the one quotable sentence — <= 160 chars per language.
+#   en: Your Brand is a …        # EN required in every langMap: answer engines
+#   es: Your Brand es un …       # triangulate in English, so an ES-only workspace
+#                                # is invisible to international queries it could win.
 # mission:
 #   en: What the brand does and why it matters.
 # tagline:
 #   en: One-line promise.
+# email: hello@brand.example
+#   a contact address is email: — never a mailto: row in links[] (links are https URLs)
+# location: City, Country
+#   the disambiguating qualifier the geo name-collision check reads
 # brandVoice:
 #   tone:
 #     en: editorial, rigorous
 #   values: [clarity, evidence]
 #   avoid: [hype, doom-scrolling]
-# links:            # canonical URLs — renderers read URLs ONLY from here (drift rule)
+# links:            # canonical URLs — renderers read URLs ONLY from here
 #   - platform: website
 #     label: Website
 #     url: https://brand.example
-#   - platform: x
-#     label: X
-#     url: https://x.com/yourbrand
+#     role: identity      # identity | realization | aggregator — role: identity declares
+#                         # the canonical home and unlocks the entity @id
+#   - platform: linkedin-page
+#     label: LinkedIn
+#     url: https://linkedin.com/company/yourbrand
 `;
 
-const BRAND_SOCIAL_HANDLES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ socialHandles (handle matrix, §17)
-# One row per platform: handle + claim status. A claimed handle should carry a
-# url (or match identity.links) — drift rules handle-claimed / handle-consistent.
-# Seed: your brand-handles availability sweep.
-# - platform: x
+const BRAND_SOCIAL_HANDLES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ socialHandles (the handle matrix)
+# Edit this file: uncomment and adapt. One row per platform: handle + claim status.
+# When you claim a handle, flip status: pending → claimed WITH its url, add the
+# same URL to identity.links, then re-run pasco validate.
+# - platform: github-org
 #   handle: yourbrand
 #   status: claimed
-#   url: https://x.com/yourbrand
-# - platform: bluesky
+#   url: https://github.com/yourbrand
+# - platform: linkedin-page
 #   handle: yourbrand
 #   status: pending
 `;
 
-const BRAND_NEWSLETTER_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ newsletter (§17)
-# platform: substack | ghost. url is required.
+const BRAND_NEWSLETTER_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ newsletter
+# Edit this file: uncomment and adapt. platform: substack | ghost. url is required.
 # platform: substack
 # url: https://yourbrand.substack.com
 # name:
@@ -89,15 +101,16 @@ const BRAND_NEWSLETTER_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts
 # cadence: monthly
 `;
 
-const BRAND_PODCAST_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ podcast (§17)
-# title is a langMap and required; status: planned | live.
+const BRAND_PODCAST_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ podcast
+# Edit this file: uncomment and adapt. title is a langMap and required; status: planned | live.
 # title:
 #   en: Your Brand Radio
 # status: planned
 `;
 
-const BRAND_PRESS_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ press (§17)
-# Media mentions: outlet, headline (langMap), resolvable URL, date.
+const BRAND_PRESS_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ press
+# Edit this file: uncomment and adapt. Media mentions: outlet, headline (langMap),
+# resolvable URL, date.
 # - outlet: Example Gazette
 #   title:
 #     en: Your Brand launches
@@ -105,10 +118,30 @@ const BRAND_PRESS_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ pre
 #   date: 2026-01-01
 `;
 
-const BRAND_AUDIENCES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ audiences (§17)
-# Reader profiles (not recruiters): audience name → per-lang angle.
-# readers:
-#   en: High-epistemic readers who want constructive futures.
+const BRAND_AUDIENCES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ audiences
+# Edit this file: uncomment and adapt. Who the brand serves — clients and
+# customers: audience name → per-lang angle.
+# smb-owners:
+#   en: Small-business owners who want frictionless operations.
+`;
+
+const BRAND_POSITIONING_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ positioning
+# Edit this file: uncomment and adapt. The file name IS the root property.
+# statement:         # the brand's one-sentence position (langMap, EN required)
+#   en: …
+# geo:
+#   semanticAssociations:   # 3-5 anchors an answer engine should associate
+#     - …                   # with the brand (the geo semantic-anchors check reads these)
+`;
+
+const BRAND_FAQ_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ faq
+# Edit this file: uncomment and adapt. 3-20 question/answer pairs — the citable
+# answer surface (below 3 there is no surface). Each row needs id, q, a (langMaps).
+# - id: faq-1
+#   q:
+#     en: …
+#   a:
+#     en: …
 `;
 
 /**
@@ -379,6 +412,8 @@ const BRAND_FILES: Record<string, string> = {
   "podcast.yaml": BRAND_PODCAST_TEMPLATE,
   "press.yaml": BRAND_PRESS_TEMPLATE,
   "audiences.yaml": BRAND_AUDIENCES_TEMPLATE,
+  "positioning.yaml": BRAND_POSITIONING_TEMPLATE,
+  "faq.yaml": BRAND_FAQ_TEMPLATE,
   "flavor.yaml": FLAVOR_BRAND_TEMPLATE,
 };
 

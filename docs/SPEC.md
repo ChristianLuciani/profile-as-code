@@ -2739,7 +2739,12 @@ engine solves (issue #25).
    Person — parity).
 3. **CLI:** `pasco init --flavor brand` scaffolds the brand skeleton; `pasco check` runs the
    handle-matrix rules (offline, deterministic); `pasco build github-org` renders the org
-   README (deploySpec `git`).
+   README (deploySpec `git`). The scaffold's comments name the fields a brand actually needs
+   — `identity.definition` (≤ 160, EN required, with the why), `identity.email` (a field,
+   never a `mailto:` row in `links[]`), `identity.location`, `links[].role`
+   (`identity|realization|aggregator`), `positioning.geo.semanticAssociations` (3-5) and
+   `faq[]` (3-20) — each as a commented example with its limit or enum inline (#567).
+   Generated comments carry no internal decision numbers or issue IDs (#580).
 4. **Skills:** `skills/github-org/` — brand voice ≠ personal voice, handle-consistency
    checks, trademark/impersonation considerations (e.g. `topia.com` is an unrelated live
    company; the brand always signs as "Topia Press").
