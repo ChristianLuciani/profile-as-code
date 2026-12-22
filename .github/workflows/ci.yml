@@ -162,17 +162,20 @@ jobs:
 
       # Issue #534 (rule 10): a doc may CITE state, never assert it. `docs/ROADMAP.md`
       # declared itself "verified, not declared" while repeating tracker state, and
-      # five fresh passes of one PR each found the same class (#532). The rule
-      # existed (STANDARDS §Estado) with nothing enforcing it in this repo.
+      # five fresh passes of one PR each found the same class (#532). The rule is
+      # stated in AGENTS.md rule 10 — self-contained, no citation of a section this
+      # repo does not have (rule 9; PR #559 review F1) — and this step enforces it.
       # `--check` gates the four live surfaces (README, ROADMAP, USER-GUIDE,
       # TUTORIAL); the same script REPORTS the rest — a gate that fails CI for prose
       # it did not clean pushes people to delete the figure instead of citing it.
-      # Dated records are out of scope by class (`CHANGELOG.md`, `docs/research/**`,
-      # `docs/build/**`) and `scripts/state-claims/allowlist.json` carries a reason +
-      # removal trigger for anything else (an entry that suppresses nothing WARNS).
-      # An unclosed `gen:` block FAILS closed: it would silence every claim after it.
-      # The self-test first plants each defect the gate claims to refuse. Zero deps,
-      # so it runs before `pnpm install`.
+      # Dated records are out of scope by class — exactly the two classes rule 8/9
+      # names (`CHANGELOG.md`, `docs/research/**`; `docs/build/**` is per-FILE via
+      # the allowlist, never by class) — and `scripts/state-claims/allowlist.json`
+      # carries a reason + removal trigger for anything else (an entry that
+      # suppresses no FINDING warns).
+      # An unclosed `gen:` block or code fence FAILS closed: it would silence every
+      # claim after it. The self-test first plants each defect the gate claims to
+      # refuse. Zero deps, so it runs before `pnpm install`.
       - name: State claims are cited, not asserted (#534)
         run: |
           node scripts/state-claims/test.mjs

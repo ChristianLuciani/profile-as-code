@@ -9,15 +9,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *
  * `docs/ROADMAP.md` declared itself "verified, not declared" while its "Estado
  * real" column repeated tracker state; five fresh passes of one PR each found
- * the same class of defect (#532). The rule already existed upstream (`STANDARDS
- * §Estado`: a state claim is generated, cited, or pointed at) and the kernel
- * stated it, but nothing in THIS repo enforced it: the surfaces carried
- * dozens of date-less claims and one page contradicted itself between its
- * generated block and the table below it.
+ * the same class of defect (#532). The rule is stated in THIS repo (AGENTS.md
+ * rule 10) and enforced here — nothing pointed at a document a reader cannot
+ * open (rule 9; PR #559 review F1 removed the citation of an upstream section
+ * that does not exist in this repo).
  *
  * What the gate refuses is narrow on purpose: a line that ASSERTS state and
  * carries no legal form on itself or on the line immediately above it. The
- * three legal forms are the ones the standard names:
+ * three legal forms, defined in AGENTS.md rule 10:
  *
  *   1. an `<!-- evidence: <type> as_of=<sha> kind=record|current -->` anchor
  *      (the staleness is then COMPUTABLE — scripts/evidence-gate does it);
@@ -33,30 +32,51 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   --check   findings are errors, exit 1. For the four live surfaces (#535
  *             cleaned them) and for any repro of a new claim.
  *
- * The exclusions are BY CLASS, never implicit (rule 8): a dated record is
- * correct forever. `CHANGELOG.md`, `docs/research/**` and `docs/build/**` are
- * records by class and stay out of scope; `scripts/state-claims/allowlist.json`
- * carries a per-entry reason + removal trigger for anything else, and an entry
- * that suppresses nothing is W-ALLOWLIST-UNUSED (the registry cannot rot).
+ * The scanned corpus, declared and not silent (PR #559 review F9): tracked
+ * `README.md`, `AGENTS.md` and `docs/**`. The per-package READMEs under
+ * `packages/` are OUT of scope — declared here, not implied; widening it is a
+ * decision.
+ *
+ * The exclusions are BY CLASS, never implicit (rule 8/9), and the classes are
+ * exactly the two the contract names: `CHANGELOG.md` and `docs/research/**`.
+ * `docs/build/**` is NOT a class — the contract assigns the dated build-session
+ * records to the per-FILE instrument ("one FILE at a time so a new file cannot
+ * inherit an old exemption", docs/ci-cd.md §CI), which here is an allowlist
+ * entry with reason + removalTrigger (PR #559 review, contract alignment with
+ * the doc-claims gate). Those files scan clean today, so no entry is needed;
+ * an entry that suppresses no FINDING is W-ALLOWLIST-UNUSED (the registry
+ * cannot rot — PR #559 review F3 made the code match the declared invariant).
  *
  * Declared limits, not hidden:
  *   - the lexical class is Spanish (the corpus's status prose is Spanish) plus
  *     the emoji the docs actually use: a claim phrased in English without an
  *     emoji passes. Widening the vocabulary is a decision, not a default;
+ *   - the emoji heuristic cannot yet tell a STATUS table from a COMPARISON
+ *     table (a "✅ Native" feature cell reads like a status row) — the
+ *     TOML-SUPPORT.md findings are comparison cells, and refining the
+ *     heuristic is a follow-up decision, not ten citation edits (PR #559
+ *     review F10);
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
  *     cited FALSE claim. #532's structural half (the roadmap generating its
  *     column) is what closes that, not this.
  *
+ * Fail-closed, both block kinds (PR #559 review F5): an unclosed `gen:` block
+ * OR an unclosed code fence at EOF throws — either would silence every claim
+ * after it. A fence opens only per CommonMark (up to 3 spaces, and a backtick
+ * fence's info string carries no backtick), so an inline span like
+ * "```inline``` ejemplo" opens no phantom fence.
+ *
  * Usage:  node scripts/state-claims/check.mjs [--check] [--root DIR]
- * Exit:   0 no error · 1 a finding in --check, a malformed allowlist, or an
- *         unclosed `gen:` block (fail-closed: an unclosed block would otherwise
- *         silence every claim after it).
+ * Exit:   0 no error · 1 a finding in --check, a malformed allowlist, an
+ *         unclosed block, or a usage error (E-GATE, fail-closed).
  */
 export class GateError extends Error {}
 
-const SCOPE_EXCLUDE = ["CHANGELOG.md", "docs/research/", "docs/build/"];
+/** By-class exclusions: exactly the two classes AGENTS rule 8/9 names.
+ *  `docs/build/**` is per-FILE (allowlist), never by class — see the header. */
+const SCOPE_EXCLUDE = ["CHANGELOG.md", "docs/research/"];
 /** The live surfaces `--check` gates (#534). Everything else in scope
  *  REPORTS: a gate that fails CI for prose it did not clean pushes people to
  *  delete the figure instead of citing it — the same reason `stale` only
@@ -113,10 +133,26 @@ function blockquoteCites(lines, index) {
   return ANCHOR.test(block) || hasProvenance(block);
 }
 
-/** Fence tracking: a fenced code block is an example, never a claim. */
-function fenceState(line, inFence) {
-  if (!/^\s*(```|~~~)/.test(line)) return inFence;
-  return inFence ? null : line.trim().slice(0, 3);
+/**
+ * Fence tracking (PR #559 review F5). A fenced code block is an example, never
+ * a claim — but the tracking must not silence what it cannot see:
+ *   - an opening fence is up to 3 spaces + ```/~~~ whose info string carries
+ *     no backtick (CommonMark: a backtick-fence info string cannot contain
+ *     one). The old `/^\s*(```|~~~)/` opened a PHANTOM fence on an inline span
+ *     ("```inline``` ejemplo") and skipped everything after it;
+ *   - an unclosed fence at EOF is reported in `unclosed` and FAILS CLOSED in
+ *     `verdict`, the same reason an unclosed `gen:` block does.
+ */
+function fenceOpen(line) {
+  const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  if (match === null) return null;
+  if (match[1][0] === "`" && match[2].includes("`")) return null; // inline span, not a fence
+  return match[1][0];
+}
+
+function fenceClose(line, char) {
+  const match = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+  return match !== null && match[1][0] === char;
 }
 
 /**
@@ -129,48 +165,69 @@ export function scanSurface(file, source) {
   const findings = [];
   const unclosed = [];
   let fence = null;
+  let fenceOpenAt = null;
   let genOpenAt = null;
   let inGen = false;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     // A markdown inline span may wrap: an unbalanced backtick count means the
-    // citation continues below, so the logical line is the joined pair.
+    // citation continues below, so the logical line is the joined pair. The
+    // join drops the newline (no space): the span must stay contiguous for the
+    // provenance patterns to see it (PR #559 review F7).
     const ticks = (raw.match(/`/g) ?? []).length;
-    const logical = ticks % 2 === 1 && i + 1 < lines.length ? `${raw} ${lines[i + 1]}` : raw;
+    const logical = ticks % 2 === 1 && i + 1 < lines.length ? `${raw}${lines[i + 1]}` : raw;
 
     // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
     if (fence === null && GEN_OPEN.test(raw)) {
-      if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt });
+      if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
       genOpenAt = i + 1;
     } else if (fence === null && GEN_CLOSE.test(raw)) {
       genOpenAt = null;
     }
     inGen = genOpenAt !== null;
 
-    const nextFence = fenceState(raw, fence);
-    if (fence === null && nextFence !== null) {
-      fence = nextFence;
-      continue;
-    }
-    if (fence !== null) {
-      if (/^\s*(```|~~~)\s*$/.test(raw)) fence = null;
+    if (fence === null) {
+      const opened = fenceOpen(raw);
+      if (opened !== null) {
+        fence = opened;
+        fenceOpenAt = i + 1;
+        continue;
+      }
+    } else {
+      if (fenceClose(raw, fence)) {
+        fence = null;
+        fenceOpenAt = null;
+      }
       continue;
     }
 
     if (inGen) continue; // generated: re-derived by a script, never typed
-    const separatorBelow = i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1]);
-    if (separatorBelow) continue; // a table header names the columns, not a state
+    // A table header names the columns, not a state — but ONLY a real header:
+    // the current line must be a table row and the next a FULL separator row
+    // (PR #559 review F4 — the old unanchored regex silenced any claim before
+    // any dash-led line: `---` dividers, setext underlines, even `---texto`).
+    const separatorBelow =
+      i + 1 < lines.length &&
+      /\|/.test(raw) &&
+      /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1]);
+    if (separatorBelow) continue;
     if (!isClaim(raw)) continue;
     if (ANCHOR.test(logical) || hasProvenance(logical)) continue;
-    const above = i > 0 ? lines[i - 1] : "";
+    // The line above, joined the same way when its citation wraps into this
+    // one (PR #559 review F7 — the join was asymmetric and a citation wrapped
+    // BELOW the claim word was a false positive).
+    const aboveRaw = i > 0 ? lines[i - 1] : "";
+    const aboveTicks = (aboveRaw.match(/`/g) ?? []).length;
+    const above = aboveTicks % 2 === 1 ? `${aboveRaw}${raw}` : aboveRaw;
     if (ANCHOR.test(above) || hasProvenance(above)) continue;
     if (/^\s*>/.test(raw) && blockquoteCites(lines, i)) continue;
 
     findings.push({ file, line: i + 1, text: raw.trim().slice(0, 160) });
   }
 
-  if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt });
+  if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
+  if (fence !== null) unclosed.push({ file, line: fenceOpenAt, kind: "fence" });
   return { findings, unclosed };
 }
 
@@ -209,6 +266,9 @@ export function loadAllowlist(root) {
   } catch (error) {
     throw new GateError(`${ALLOWLIST_REL} is unreadable or not JSON (${error.code ?? "parse"})`);
   }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new GateError(`${ALLOWLIST_REL}: must be a JSON object with an "entries" array`);
+  }
   const entries = parsed.entries;
   if (!Array.isArray(entries)) throw new GateError(`${ALLOWLIST_REL}: "entries" must be an array`);
   for (const entry of entries) {
@@ -232,21 +292,29 @@ export function census(surfaces, entries) {
   for (const { file, source } of surfaces) {
     const result = scanSurface(file, source);
     const allowed = entries.find((entry) => entry.matcher.test(file));
-    if (allowed === undefined) findings.push(...result.findings);
+    if (allowed === undefined) {
+      findings.push(...result.findings);
+    } else {
+      allowed.suppressed = (allowed.suppressed ?? 0) + result.findings.length;
+    }
     unclosed.push(...result.unclosed);
   }
-  const used = entries.filter((entry) =>
-    surfaces.some((surface) => entry.matcher.test(surface.file)),
-  );
-  const unused = entries.filter((entry) => !used.includes(entry));
+  // An entry is USED only when it suppressed at least one FINDING (PR #559
+  // review F3): the old "path matches any scanned surface" let an entry added
+  // for a CLEAN file silence future claims there forever, silently — the
+  // anti-rot invariant the allowlist declares was unenforced. Path-deletion
+  // rot is the degenerate case (suppressed stays 0).
+  const unused = entries.filter((entry) => (entry.suppressed ?? 0) === 0);
   return { findings, unclosed, unused };
 }
 
 export function verdict(model, { check }) {
   if (model.unclosed.length > 0) {
-    const detail = model.unclosed.map((entry) => `  ${entry.file}:${entry.line}`).join("\n");
+    const detail = model.unclosed
+      .map((entry) => `  ${entry.file}:${entry.line} (${entry.kind ?? "gen"} block)`)
+      .join("\n");
     throw new GateError(
-      `unclosed \`<!-- gen:… -->\` block(s) — an unclosed block silences every claim after it (fail-closed):\n${detail}`,
+      `unclosed block(s) — an unclosed block silences every claim after it (fail-closed):\n${detail}`,
     );
   }
   const gated = check ? model.findings.filter((entry) => CHECK_SURFACES.includes(entry.file)) : [];
@@ -259,19 +327,35 @@ export function verdict(model, { check }) {
 }
 
 function parseArgs(argv) {
-  const rootIndex = argv.indexOf("--root");
-  return {
-    check: argv.includes("--check"),
-    root:
-      rootIndex === -1
-        ? fileURLToPath(new URL("../../", import.meta.url))
-        : path.resolve(argv[rootIndex + 1] ?? ""),
-  };
+  let check = false;
+  let root = fileURLToPath(new URL("../../", import.meta.url));
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--check") {
+      check = true;
+      continue;
+    }
+    if (arg === "--root") {
+      const value = argv[index + 1];
+      // PR #559 review F6: a missing value must not silently resolve to cwd,
+      // and the next flag must not be consumed as the value.
+      if (value === undefined || value.startsWith("--")) {
+        throw new GateError("--root needs a value (usage: check.mjs [--check] [--root DIR])");
+      }
+      root = path.resolve(value);
+      index += 1;
+      continue;
+    }
+    throw new GateError(
+      `unknown argument ${JSON.stringify(arg)} (usage: check.mjs [--check] [--root DIR])`,
+    );
+  }
+  return { check, root };
 }
 
 async function main() {
-  const { check, root } = parseArgs(process.argv.slice(2));
   try {
+    const { check, root } = parseArgs(process.argv.slice(2));
     const surfaces = collectSurfaces(root);
     const entries = loadAllowlist(root);
     const model = census(surfaces, entries);
@@ -279,7 +363,7 @@ async function main() {
 
     for (const entry of model.unused) {
       console.log(
-        `W-ALLOWLIST-UNUSED: ${entry.path} — nothing in scope matches it; remove the entry (${entry.removalTrigger})`,
+        `W-ALLOWLIST-UNUSED: ${entry.path} — suppresses no finding; remove the entry (${entry.removalTrigger})`,
       );
     }
     if (!check) {

@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import {
   census,
   collectSurfaces,
@@ -19,6 +20,9 @@ import {
   scanSurface,
   verdict,
 } from "./check.mjs";
+
+/** The gate's own path, for the CLI-level cases that spawn the real entry point. */
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 let failures = 0;
 function check(name, run) {
@@ -163,6 +167,116 @@ check("an allowlist entry suppresses its path, and an unused one is reported", (
   const model = census(surfaces, entries);
   equal(model.findings.length, 0, "suppressed");
   equal(model.unused.length, 1, "unused entry");
+});
+
+check("an allowlist entry on a CLEAN surface suppresses nothing and warns (F3)", () => {
+  // PR #559 review F3: the old "path matches any surface" semantics let an entry
+  // added for a clean file silence future claims there forever, silently.
+  const surfaces = [{ file: "docs/CLEAN.md", source: "Just prose, no claims.\n" }];
+  const entries = [
+    {
+      path: "docs/CLEAN.md",
+      reason: "record",
+      removalTrigger: "re-measure",
+      matcher: /^docs\/CLEAN\.md$/,
+    },
+  ];
+  const model = census(surfaces, entries);
+  equal(model.findings.length, 0, "clean surface");
+  equal(model.unused.length, 1, "a clean-surface entry suppresses nothing and must warn");
+});
+
+check("a claim before a --- divider is NOT silenced (F4)", () => {
+  // PR #559 review F4: the old unanchored separator regex skipped any line
+  // followed by a dash-led line. Only a real table header (row + full
+  // separator row) may skip.
+  equal(scanSurface("docs/ROADMAP.md", `${CLAIM}\n---\n`).findings.length, 1, "divider");
+  equal(
+    scanSurface("docs/ROADMAP.md", `${CLAIM}\n---texto\n`).findings.length,
+    1,
+    "dash-led prose",
+  );
+  equal(
+    scanSurface("docs/ROADMAP.md", `Título de sección\n---\n${CLAIM}`).findings.length,
+    1,
+    "setext",
+  );
+});
+
+check("an unclosed fence at EOF FAILS closed (F5)", () => {
+  const { findings, unclosed } = scanSurface("docs/ROADMAP.md", ["```sh", CLAIM].join("\n"));
+  equal(findings.length, 0, "fenced claim is an example");
+  equal(unclosed.length, 1, "one unclosed fence");
+  equal(unclosed[0].kind, "fence", "kind");
+  let threw = false;
+  try {
+    verdict({ findings: [], unclosed }, { check: true });
+  } catch (error) {
+    threw = error instanceof GateError;
+  }
+  assert(threw, "verdict refuses an unclosed fence");
+});
+
+check("an inline backtick span opens no phantom fence (F5)", () => {
+  // "```inline``` ejemplo" is an inline code span per CommonMark (a backtick
+  // fence's info string cannot contain a backtick) — the old regex opened a
+  // phantom fence here and skipped everything after it.
+  const source = ["```inline``` ejemplo", CLAIM].join("\n");
+  const { findings, unclosed } = scanSurface("docs/ROADMAP.md", source);
+  equal(unclosed.length, 0, "no phantom fence");
+  equal(findings.length, 1, "the claim after the span is seen");
+});
+
+check("a citation wrapped BELOW the claim word clears it (F7)", () => {
+  // PR #559 review F7: the join was asymmetric — only a citation wrapped ABOVE
+  // the claim word cleared it.
+  const source = "See `docs/ROADMAP.md\n` for the cerrado state.";
+  equal(scanSurface("docs/ROADMAP.md", source).findings.length, 0, "clean");
+});
+
+check("usage errors fail closed through the real CLI (F6)", () => {
+  // PR #559 review F6: --root without a value resolved to cwd, --root --check
+  // consumed the flag as the value, and a null allowlist crashed with a
+  // TypeError instead of a GateError.
+  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-cli-"));
+  const run = (args) =>
+    spawnSync(process.execPath, [path.join(here, "check.mjs"), ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  try {
+    mkdirSync(path.join(dir, "scripts", "state-claims"), { recursive: true });
+    writeFileSync(path.join(dir, "README.md"), "prose\n", "utf8");
+    writeFileSync(
+      path.join(dir, "scripts", "state-claims", "allowlist.json"),
+      JSON.stringify({ entries: [] }),
+      "utf8",
+    );
+    const git = (args) => {
+      const result = spawnSync("git", args, { cwd: dir });
+      if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed`);
+    };
+    git(["init", "-q"]);
+    git(["add", "-A"]);
+    for (const args of [["--root"], ["--root", "--check"], ["--bogus"]]) {
+      const result = run(args);
+      equal(result.status, 1, `exit for ${JSON.stringify(args)}`);
+      assert(
+        `${result.stdout}${result.stderr}`.includes("E-GATE"),
+        `E-GATE for ${JSON.stringify(args)}: ${result.stdout}${result.stderr}`,
+      );
+    }
+    writeFileSync(path.join(dir, "scripts", "state-claims", "allowlist.json"), "null\n", "utf8");
+    const nul = run(["--root", dir, "--check"]);
+    equal(nul.status, 1, "null allowlist exit");
+    assert(
+      `${nul.stdout}${nul.stderr}`.includes("E-GATE") &&
+        !`${nul.stdout}${nul.stderr}`.includes("TypeError"),
+      "null allowlist is a GateError, not a TypeError",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 check("a malformed allowlist is a gate error (missing removalTrigger)", () => {

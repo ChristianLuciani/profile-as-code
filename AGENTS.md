@@ -103,10 +103,10 @@ per-user private repo (`profile-data`), scaffolded from the template
 
 10. **State is cited, never asserted (#534).** A doc may not claim that something
     is open/closed/merged/pending unless the line (or the one above it) carries one
-    of the three legal forms of `docs/STANDARDS.md` §Estado: an `evidence:` anchor
-    with its sha, a `gen:` block that re-derives it, or a pointer to its home
-    (issue, path, or the command that produced the reading). Cita con fecha + sha
-    o genera; no parafrasees el tracker. The gate is
+    of three legal forms, defined here and enforced by `scripts/state-claims`: an
+    `evidence:` anchor with its sha, a `gen:` block that re-derives the figure, or
+    a pointer to the claim's home (issue, path, or the command that produced the
+    reading). Cita con fecha + sha o genera; no parafrasees el tracker. The gate is
     `node scripts/state-claims/check.mjs --check` (CI); `--report` prints what the
     rest of the corpus still owes.
 

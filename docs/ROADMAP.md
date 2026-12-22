@@ -176,7 +176,7 @@ Del análisis de identidad de esta sesión:
 
 | Ítem | Por qué no está acá |
 |---|---|
-| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado en `docs/research/01-prior-art.md`, no construido. |
+| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | W3C DID ofrece primitivas pero los métodos no las soportan consistentemente — observación del análisis de identidad de esta sesión (esta tabla es su registro; no hay fuente externa en el repo). Fuera del roadmap hasta que el campo consensúe. |
 | **Canales de contacto** (WhatsApp Business, punto de venta, board) | Sin taxonomía consensuada — `#563` es quien la construye. `identity.email` ya fue un parche en esa grieta (#71). |
 | **La clase `aggregator` como estándar** | El campo la reconoce, ningún estándar la nombró. Seguimiento abierto fuera de este repo. |
 

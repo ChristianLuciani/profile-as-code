@@ -3,8 +3,8 @@
   "entries": [
     {
       "path": "docs/TUTORIAL.md",
-      "reason": "Dated record of one measured run: the walkthrough declares itself the record of the 2026-10-31 / 2026-11-01 sessions at pasco 0.3.7 (rule 8 — a dated citation of a past run is correct forever). Its 'What Part 2 found' inventory marks each command with the outcome of THAT run, so the cells are readings of 0.3.7, not claims about today.",
-      "removalTrigger": "when the tutorial is re-measured against the current release: drop the entry and cite the new run (or the `gen:` block that re-derives it) per row."
+      "reason": "Dated record of the measured runs (rule 8): the walkthrough declares itself the record of the 2026-10-31 / 2026-11-01 sessions at pasco 0.3.7. This entry suppresses the command-inventory table's ✅ cells (the 'What Part 2 found' rows) — inventory marks of THOSE runs, not status claims about today. Declared drift, not hidden (PR #559 review F11): the install step (line 44) shows a 0.5.0 reading that postdates the 0.3.7 record; the tutorial's own header says the guide wins on contradiction, and re-measuring the page is this entry's removal trigger.",
+      "removalTrigger": "when the tutorial is re-measured against the current release: drop the entry and cite the new run (or the `gen:` block that re-derives it) per row, and re-cut the install step's version reading against that run."
     }
   ]
 }
