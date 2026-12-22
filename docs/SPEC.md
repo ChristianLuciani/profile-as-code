@@ -2154,6 +2154,17 @@ edits, `profiles/` is generated output (the deploy artifacts), and `posts/` is t
 (#264, #267) — naming them apart is the point of D30. Every on-ramp also ships a workspace `README.md`; only on-ramp A (the
 template) ships `CHANGELOG.md` and `CHECKLIST.md` — `pasco init` creates the minimal set and
 stops there (§9.2).
+
+**`pasco init` also writes an `AGENTS.md`** (#570) — the file an agent harness opens by
+convention: the cycle order (`edit → validate → build → check`, with `check` last because it
+compares the artifact against the SSOT, and `pasco status` as the in-sync question), which
+root property lives in which file, the rules that cost the most to re-learn (`email` is a
+field never a `links[]` row; `role: identity|realization|aggregator`; `definition` ≤ 160 with
+EN required in every langMap; `pasco edit --set`, never a wholesale rewrite), the brand
+handle-matrix flow (`pending → claimed` with its url + the same URL in `identity.links`), and
+the pointer to `pasco skills:export`. Pointer-level, not a second SPEC: no decision numbers,
+no internal IDs (#580), no platform playbooks (those are the skills). Every field it names is
+asserted against the schema in CI, so a rename fails the build instead of shipping a stale map.
 It does **not** have to be a git repository, and it does **not** have to live on GitHub.
 The folder can live on GitHub, on another git host, on plain disk, or in synced storage;
 storing it in a **repo** is the **recommended** option, because it buys history and lets

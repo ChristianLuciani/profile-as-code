@@ -69,7 +69,7 @@ const VERSION = CLI_VERSION;
 const GLOBAL_HELP = `pasco — profile-as-code CLI v${VERSION}
 
 The cycle:
-  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENTS.md);
                           two flavors: person (default, an individual) and brand
                           (an organisation, handle matrix + github-org) — --flavor brand
   edit facts/*.yaml       the single source of truth — edit these, not profiles/
@@ -365,7 +365,7 @@ ledger, no artifact.
 Exit 1 iff a FAIL finding exists (dangling-ref or contradiction).`,
   init: `pasco init [dir] [--flavor person|brand] [--lang <l>]
 Scaffold a ${WORKSPACE_NAME} workspace skeleton (SPEC §9): facts/identity.yaml,
-README.md, .pascorc. Minimal but pasco validate-clean. Refuses to overwrite.
+README.md, AGENTS.md, .pascorc. Minimal but pasco validate-clean. Refuses to overwrite.
   --flavor person|brand   workspace flavor (D15/§17); brand scaffolds the org
                           identity variant + socialHandles/newsletter/podcast/
                           press/audiences blocks. Default: person.

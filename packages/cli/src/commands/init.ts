@@ -111,6 +111,95 @@ const BRAND_AUDIENCES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/
 #   en: High-epistemic readers who want constructive futures.
 `;
 
+/**
+ * #570: the AGENTS.md every scaffold writes — the file an agent harness opens
+ * by convention. Pointer-level, not a second SPEC: no decision numbers, no
+ * internal IDs, no platform playbooks (those are the skills). Every field
+ * named here is asserted against the schema in CI (tests/agents-md.test.ts),
+ * so a rename fails the build instead of shipping a stale map.
+ */
+const AGENTS_MD_CYCLE = `## The cycle — run it in this order
+
+    edit facts/*.yaml  →  pasco validate  →  pasco build [platform]  →  pasco check
+
+- \`pasco validate\` — schema (fails) + drift/geo (warns).
+- \`pasco build\` — writes the per-platform artifacts into \`profiles/\`.
+- \`pasco check\` — compares the artifact on disk against the SSOT. It runs
+  LAST, after build: a check before a build reads the previous artifact.
+- \`pasco status\` — "is the artifact in sync?" Run it any time.
+`;
+
+const AGENTS_MD_RULES = `## Rules that cost the most to re-learn
+
+- Edit facts with \`pasco edit --set <path>\`; never rewrite a \`facts/*.yaml\`
+  wholesale — the comments in these files are the contract.
+- \`identity.email\` is a field, never a \`mailto:\` row in \`identity.links[]\`
+  (links are https URLs only).
+- \`identity.links[].role\` is \`identity | realization | aggregator\`;
+  \`role: identity\` declares the canonical home and unlocks the entity \`@id\`.
+- \`identity.definition\` is one quotable sentence per language, ≤ 160 chars.
+- Every langMap requires \`en\`: answer engines triangulate in English, so an
+  ES-only workspace is invisible to international queries it could win.
+`;
+
+const AGENTS_MD_GUIDANCE = `## Guidance
+
+- Per-platform playbooks: \`pasco skills:export .pasco-skills\` copies them into
+  this workspace (disposable; re-running needs \`--force\`).
+- Full docs: https://github.com/ChristianLuciani/profile-as-code
+`;
+
+const AGENTS_MD_TEMPLATE = `# AGENTS.md — working in this workspace
+
+This is a **person** workspace of
+[profile-as-code](https://github.com/ChristianLuciani/profile-as-code): facts
+live in \`facts/*.yaml\` as text-first YAML, and the file name IS the root
+property — \`facts/identity.yaml\` holds \`identity\`.
+
+${AGENTS_MD_CYCLE}
+${AGENTS_MD_RULES}
+## Where things live
+
+- \`facts/identity.yaml\` — \`identity\` (name, definition, email, location, links)
+- \`facts/bios.yaml\` — \`bios[]\`, one row per platform+lang+length
+- \`facts/headlines.yaml\` — \`headlines[]\`, one row per platform+lang
+- \`facts/experience.yaml\` — \`experience[]\`
+- \`profiles/\` — generated output; never edit by hand
+- \`.pascorc\` — workspace config (defaults)
+
+Create a file when you declare its root; the scaffold ships the minimal set.
+
+${AGENTS_MD_GUIDANCE}`;
+
+const BRAND_AGENTS_MD_TEMPLATE = `# AGENTS.md — working in this workspace
+
+This is a **brand** workspace of
+[profile-as-code](https://github.com/ChristianLuciani/profile-as-code): facts
+live in \`facts/*.yaml\` as text-first YAML, and the file name IS the root
+property — \`facts/identity.yaml\` holds \`identity\`.
+
+${AGENTS_MD_CYCLE}
+${AGENTS_MD_RULES}- \`socialHandles[]\` is the handle matrix: when you claim a handle,
+  flip \`status: pending\` → \`claimed\` WITH its \`url\`, add the same URL to
+  \`identity.links\`, then re-run \`pasco validate\`.
+
+## Where things live
+
+- \`facts/identity.yaml\` — \`identity\` (name, definition, email, location, links)
+- \`facts/socialHandles.yaml\` — \`socialHandles[]\`, the handle matrix
+- \`facts/newsletter.yaml\` — \`newsletter\`; \`facts/podcast.yaml\` — \`podcast\`
+- \`facts/press.yaml\` — \`press[]\`; \`facts/audiences.yaml\` — \`audiences\`
+- \`facts/positioning.yaml\` — \`positioning.statement\` +
+  \`positioning.geo.semanticAssociations\` (3-5 anchors)
+- \`facts/faq.yaml\` — \`faq[]\` (3-20 question/answer pairs)
+- \`facts/bios.yaml\` — \`bios[]\`; \`facts/headlines.yaml\` — \`headlines[]\`
+- \`profiles/\` — generated output; never edit by hand
+- \`.pascorc\` — workspace config (defaults)
+
+Create a file when you declare its root; the scaffold ships the minimal set.
+
+${AGENTS_MD_GUIDANCE}`;
+
 const README_TEMPLATE = `# ${WORKSPACE_NAME}
 
 This is a **person** workspace — an individual's professional facts.
@@ -125,7 +214,7 @@ default and never leaves your control.
 ## The cycle
 
 \`\`\`sh
-pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENTS.md);
                         two flavors: person (default, an individual) and brand
                         (an organisation, handle matrix + github-org) — --flavor brand
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
@@ -185,7 +274,7 @@ drift and renders brand surfaces. Private by default.
 ## The cycle
 
 \`\`\`sh
-pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc);
+pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENTS.md);
                         two flavors: person (default, an individual) and brand
                         (an organisation, handle matrix + github-org) — --flavor brand
 edit facts/*.yaml       the single source of truth — edit these, not profiles/
@@ -331,6 +420,10 @@ export function runInit(args: InitArgs): number {
       content,
     })),
     { path: join(dir, "README.md"), content: brand ? BRAND_README_TEMPLATE : README_TEMPLATE },
+    {
+      path: join(dir, "AGENTS.md"),
+      content: brand ? BRAND_AGENTS_MD_TEMPLATE : AGENTS_MD_TEMPLATE,
+    },
     {
       path: join(dir, ".pascorc"),
       content: pascorcTemplate(CLI_VERSION, PROFILE_SCHEMA_VERSION, lang),
