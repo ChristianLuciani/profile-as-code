@@ -145,17 +145,17 @@ One job, **`ci`**, required on every PR and push to `main`:
    shipping one (`E-DOC-CLAIM-FORM`) — a bare version that EQUALS the current one
    is tolerated, so the gate locks the present instead of demanding a prose
    rewrite of a user-facing on-ramp, and the message teaches the canonical form to
-   write. The boundary of what counts as a version is declared, not a regex side
-   effect: a bare `X.Y.Z` standing alone counts — sentence-final included, the
-   most common prose position — while a dotted quad, a path segment or a section
-   number does not; and a version that is legitimately not the CLI's (a Node
-   engine requirement) is exempt only by a declared `allow` form in the surface's
-   registry entry, with its own reason and trigger, one FORM at a time. Dated
-   records are out of scope BY CLASS (`CHANGELOG.md`, `docs/research/`,
-   `docs/build/` — AGENTS rule 8) and, inside the corpus, by a `registry.json`
-   entry carrying a reason and a removal TRIGGER, one FILE at a time and never by
-   phrase; an entry that suppresses no claim warns (`W-REGISTRY-UNUSED`) so the
-   registry cannot rot silently. Defense-in-depth with the barrier, not a
+   write. What counts as a version for R2 — the boundary the reviews kept
+   probing — is declared in exactly ONE home, the gate's own header
+   (`scripts/doc-claims/check.mjs`); this runbook cites that home instead of
+   re-declaring it, so an edit to the boundary cannot drift between surfaces
+   (PR #595 review pass 3, F5). Dated records are out of scope BY CLASS —
+   exactly the two classes AGENTS rule 8/9 names, `CHANGELOG.md` and
+   `docs/research/`; `docs/build/` is per-FILE, never by class, so a new file
+   cannot inherit an old exemption — and, inside the corpus, by a
+   `registry.json` entry carrying a reason and a removal TRIGGER, one FILE at a
+   time and never by phrase; an entry that suppresses no claim warns
+   (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. Defense-in-depth with the barrier, not a
    duplicate of it, on the same reasoning the schema self-test and the node gate
    already share. R2 covers the surfaces DECLARED in the registry, not the whole
    corpus: the other live documents state versions as history or as examples, and

@@ -169,10 +169,15 @@ jobs:
       # one reads every live document, before install: a canonical claim
       # (`@profile-as-code/<pkg>@X.Y.Z`) must match the manifest it names, a
       # claim naming a package nobody declares fails closed, and a declared
-      # on-ramp may not state a version other than the shipping one. Dated
-      # records are out BY CLASS (AGENTS rule 8) and, inside the corpus, by a
-      # `registry.json` entry carrying a reason and a removal TRIGGER — one FILE
-      # at a time, never by phrase. Zero deps, so it runs before `pnpm install`;
+      # on-ramp may not state a version other than the shipping one. The
+      # boundary of what counts as a version lives in ONE home — the header of
+      # `scripts/doc-claims/check.mjs`; this comment cites it, not re-declares
+      # it, so the two cannot drift (PR #595 review pass 3, F5). Dated
+      # records are out BY CLASS (AGENTS rule 8: `CHANGELOG.md`,
+      # `docs/research/`; `docs/build/` is per-FILE, never by class) and, inside
+      # the corpus, by a `registry.json` entry carrying a reason and a removal
+      # TRIGGER — one FILE at a time, never by phrase. Zero deps, so it runs
+      # before `pnpm install`;
       # the fixture self-test proves every refusal first, runs one tree through
       # the NO-INDEX fallback (the enumeration a review caught skipping the class
       # filter), and closes with the git-index enumeration against this repo.

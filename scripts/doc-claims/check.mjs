@@ -40,30 +40,39 @@
  *        claim leaves the surface.
  *
  * The BOUNDARY of what R2 counts as a version is declared here, not left as a
- * regex side effect (PR #595 review F1): a bare `X.Y.Z`/`vX.Y.Z` standing
- * alone IS a claim — including at the END of a sentence, the most common prose
- * position — while a dotted quad (`1.2.3.4`), a path segment or a section
- * number (`§2.2.1`) is not. A bare version that is legitimately NOT the CLI's
- * (a Node engine requirement, a third-party example) is not silently exempt
- * either: the surface's registry entry declares the form in `allow` with a
- * reason and a removal trigger, one FORM at a time, never by phrase — and an
- * `allow` entry that matches no bare version warns (`W-REGISTRY-UNUSED`) so
- * the escape cannot rot silently.
+ * regex side effect (PR #595 review F1, pass 3 F2): a bare `X.Y.Z`/`vX.Y.Z`
+ * standing alone IS a claim — including at the END of a sentence, the most
+ * common prose position, and including the `@`-attached install form
+ * (`pasco@0.5.0`, `profile-as-code/cli@0.5.0`: a version a reader copies into
+ * a command is a claim, the #505/#531 class) — while a dotted quad (`1.2.3.4`),
+ * a path segment or a section number (`§2.2.1`) is not. The fully-scoped
+ * canonical claim `@profile-as-code/<pkg>@X.Y.Z` is R1's, stripped before this
+ * scan, so it is never reported twice. A bare version that is legitimately NOT
+ * the CLI's (a Node engine requirement, a third-party example) is not silently
+ * exempt either: the surface's registry entry declares the form in `allow`
+ * with a reason and a removal trigger, one FORM at a time, never by phrase —
+ * and an `allow` entry that matches no bare version warns
+ * (`W-REGISTRY-UNUSED`) so the escape cannot rot silently.
  *
  * R2 reads FENCED content too, on purpose: a version inside a code block is
  * still a version a reader executes or copies. The README's tree diagram is a
  * fence and its comment is exactly where the claim went stale (#594), so a rule
  * that skipped fences would have missed the defect it was written for.
  *
- * Out of scope BY CLASS (AGENTS rule 8): `CHANGELOG.md`, `docs/research/` and
- * `docs/build/` are dated records — history is not rewritten, so a version
- * there is evidence, not a live pointer. Inside the corpus, a document whose
- * claims are dated BY NATURE is declared in `registry.json` `records` with a
- * reason and a removal TRIGGER, one FILE at a time — never by phrase, never by
- * directory prefix — and an entry that suppresses nothing warns
- * (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. That registry is
- * the point of the gate: it turns the implicit "we know those are history" into
- * reviewable data, and a reviewer can challenge an entry.
+ * Out of scope BY CLASS (AGENTS rule 8, exactly the two classes AGENTS.md
+ * rule 9 names): `CHANGELOG.md` and `docs/research/` are dated records —
+ * history is not rewritten, so a version there is evidence, not a live
+ * pointer. `docs/build/` is NOT a class: the repo's contract assigns the dated
+ * build-session records to the per-FILE instrument (docs/ci-cd.md §CI, "one
+ * FILE at a time so a new file cannot inherit an old exemption"), which inside
+ * the corpus is a `registry.json` `records` entry — see below. Inside the
+ * corpus, a document whose claims are dated BY NATURE is declared in
+ * `registry.json` `records` with a reason and a removal TRIGGER, one FILE at a
+ * time — never by phrase, never by directory prefix — and an entry that
+ * suppresses nothing warns (`W-REGISTRY-UNUSED`) so the registry cannot rot
+ * silently. That registry is the point of the gate: it turns the implicit "we
+ * know those are history" into reviewable data, and a reviewer can challenge an
+ * entry.
  *
  * Zero dependencies, `node >=22` — runs on a fresh checkout before any install.
  * A file or a registry shape the gate cannot read is an explicit failure
@@ -76,12 +85,17 @@
  *
  * The enumeration is the git index by default (the census is a function of the
  * commit, `scripts/link-check` #442); `--walk` forces the filesystem walk, and
- * the walk is also the ONLY fallback when there is no index to read. A fixture
- * tree is untracked until the commit that lands it, so an index read there would
- * verify NOTHING and pass in void (the ghost fixture `scripts/agnostic-check/test.mjs`
- * guards against) — the self-test therefore passes `--walk` for the fixtures, and
- * also runs one tree WITHOUT it, from a copy outside the repository, to exercise
- * the fallback a review caught skipping the class filter (PR #595 F2).
+ * the walk is also the fallback when there is no index to read OR the index
+ * answers an empty list (an empty enumeration verifies nothing — PR #595 review
+ * pass 3, F3). Hidden segments are filtered on BOTH paths, so the two
+ * enumerations and `scripts/link-check` agree on the corpus (pass 3, F4). A
+ * fixture tree is untracked until the commit that lands it, so an index read
+ * there would verify NOTHING and pass in void (the ghost fixture
+ * `scripts/agnostic-check/test.mjs` guards against) — the self-test therefore
+ * passes `--walk` for the fixtures, and also runs trees WITHOUT it — one copy
+ * outside any repository, one untracked copy INSIDE a repository — to exercise
+ * the fallback a review caught skipping the class filter (PR #595 F2) and the
+ * void pass (pass 3, F3).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -123,8 +137,14 @@ const SCOPE = [
   /^packages\/renderers\/[^/]+\/README\.md$/,
 ];
 
-/** AGENTS rule 8 dated records: out of scope by class, never by silence. */
-const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//, /^docs\/build\//];
+/** AGENTS rule 8 dated records: out of scope by class, never by silence.
+ *  Exactly the two classes the contract declares (AGENTS.md rule 9, docs/ci-cd.md
+ *  §CI): `CHANGELOG.md` and `docs/research/`. `docs/build/` is deliberately NOT
+ *  here — the repo's contract assigns the dated build-session records to the
+ *  per-FILE instrument ("one FILE at a time so a new file cannot inherit an old
+ *  exemption", docs/ci-cd.md §CI), which inside this gate is a `records` entry
+ *  with reason + trigger (PR #595 review pass 3, F1). */
+const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 
 /** Directories never descended into: VCS, installs, build output, worktrees. */
 const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
@@ -134,15 +154,20 @@ const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
- * alone. Anchored on both sides so a path segment, a dotted quad or a section
- * number (`§2.2.1`) is not mistaken for one. The right boundary is
- * `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a sentence-final period is prose
- * punctuation, not part of the version, so `... is 0.5.0.` MUST match (PR #595
- * review F1 — the old class silently passed the most common prose position),
- * while a dotted quad (`1.2.3.4`) still does not: the digit after the dot is
- * what excludes it.
+ * alone or attached to a name with `@` (`pasco@0.5.0` — an install form a
+ * reader copies, PR #595 review pass 3 F2). Anchored on both sides so a path
+ * segment, a dotted quad or a section number (`§2.2.1`) is not mistaken for
+ * one. The right boundary is `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a
+ * sentence-final period is prose punctuation, not part of the version, so
+ * `... is 0.5.0.` MUST match (PR #595 review F1 — the old class silently
+ * passed the most common prose position), while a dotted quad (`1.2.3.4`)
+ * still does not: the digit after the dot is what excludes it. The lookbehind
+ * keeps `.`/`/`/`§`/`-` out (path segments, section numbers) but no longer
+ * excludes `@`: the fully-scoped canonical claim is stripped before this scan,
+ * so what remains behind an `@` is exactly the non-canonical install form R2
+ * exists to catch.
  */
-const BARE = /(?<![\w.@/§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
 
 /** Registry keys per list: anything else is a typo the gate refuses to read past. */
 const ENTRY_KEYS = {
@@ -394,16 +419,30 @@ const inScope = (rel) => SCOPE.some((pattern) => pattern.test(rel));
 const isDatedRecord = (rel) => DATED_RECORD.some((pattern) => pattern.test(rel));
 
 /**
- * The corpus: in scope, and not a dated record by class. BOTH enumerations run
- * the SAME filter — a fallback that skipped it turned `CHANGELOG.md` and the
- * dated records back into live documents (80 documents instead of 73, PR #595
- * review F2), so the shape that allowed it is gone: the enumeration only picks
- * files, one predicate classifies them.
+ * A path whose every segment is non-hidden and outside the skipped dirs —
+ * byte-identical in intent to `scripts/link-check`'s `isVisible`, so the two
+ * gates agree on what a live document is on BOTH enumerations (PR #595 review
+ * pass 3, F4: the walk skipped dotfiles while the index path + SCOPE included
+ * them, and the two enumerations disagreed on the verdict).
+ */
+const isVisible = (rel) =>
+  !rel.split("/").some((segment) => segment.startsWith(".") || SKIP_DIRS.has(segment));
+
+/**
+ * The corpus: visible, in scope, and not a dated record by class. BOTH
+ * enumerations run the SAME predicates — a fallback that skipped the class
+ * filter turned `CHANGELOG.md` and the dated records back into live documents
+ * (80 documents instead of 73, PR #595 review F2), so the shape that allowed
+ * it is gone: the enumeration only picks files, the predicates classify them.
+ * An EMPTY index enumeration verifies nothing, so it is treated as no index
+ * and the walk answers instead (PR #595 review pass 3, F3: `[] ?? walk` read
+ * the empty list as present and passed in void).
  */
 function corpus(root, walk) {
   const enumerated = walk ? null : trackedMarkdown(root);
-  const files = enumerated ?? walkMarkdown(root, root);
-  return files.filter((rel) => inScope(rel) && !isDatedRecord(rel)).sort();
+  const files =
+    enumerated !== null && enumerated.length > 0 ? enumerated : walkMarkdown(root, root);
+  return files.filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel)).sort();
 }
 
 function readDocument(root, rel) {
