@@ -39,6 +39,17 @@
  *        enters it when it starts stating the version and leaves it when the
  *        claim leaves the surface.
  *
+ * The BOUNDARY of what R2 counts as a version is declared here, not left as a
+ * regex side effect (PR #595 review F1): a bare `X.Y.Z`/`vX.Y.Z` standing
+ * alone IS a claim — including at the END of a sentence, the most common prose
+ * position — while a dotted quad (`1.2.3.4`), a path segment or a section
+ * number (`§2.2.1`) is not. A bare version that is legitimately NOT the CLI's
+ * (a Node engine requirement, a third-party example) is not silently exempt
+ * either: the surface's registry entry declares the form in `allow` with a
+ * reason and a removal trigger, one FORM at a time, never by phrase — and an
+ * `allow` entry that matches no bare version warns (`W-REGISTRY-UNUSED`) so
+ * the escape cannot rot silently.
+ *
  * R2 reads FENCED content too, on purpose: a version inside a code block is
  * still a version a reader executes or copies. The README's tree diagram is a
  * fence and its comment is exactly where the claim went stale (#594), so a rule
@@ -124,12 +135,24 @@ const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
  * alone. Anchored on both sides so a path segment, a dotted quad or a section
- * number (`§2.2.1`) is not mistaken for one.
+ * number (`§2.2.1`) is not mistaken for one. The right boundary is
+ * `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a sentence-final period is prose
+ * punctuation, not part of the version, so `... is 0.5.0.` MUST match (PR #595
+ * review F1 — the old class silently passed the most common prose position),
+ * while a dotted quad (`1.2.3.4`) still does not: the digit after the dot is
+ * what excludes it.
  */
-const BARE = /(?<![\w.@/§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w.-])/g;
+const BARE = /(?<![\w.@/§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
 
-/** Registry keys: anything else is a typo the gate refuses to read past. */
-const ENTRY_KEYS = new Set(["path", "reason", "trigger"]);
+/** Registry keys per list: anything else is a typo the gate refuses to read past. */
+const ENTRY_KEYS = {
+  canonicalSurfaces: new Set(["path", "reason", "trigger", "allow"]),
+  records: new Set(["path", "reason", "trigger"]),
+};
+
+/** An `allow` form declares a bare version that is not a CLI claim. */
+const ALLOW_KEYS = new Set(["form", "reason", "trigger"]);
+const ALLOW_FORM = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 function readJson(file, what) {
   let text;
@@ -152,7 +175,11 @@ const isString = (value) => typeof value === "string" && value.trim() !== "";
  * files R1 does not enforce). Every entry carries a reason AND a removal
  * trigger, exactly like `scripts/link-check/allowlist.json` and
  * `scripts/agnostic-check/allowlist.json`: an exemption without a stated exit
- * cannot be reviewed, only obeyed.
+ * cannot be reviewed, only obeyed. A canonical surface may also declare
+ * `allow` forms — bare versions that are legitimately not CLI claims (a Node
+ * engine requirement) — each with its own reason and trigger, one FORM at a
+ * time; an entry or a form that suppresses nothing warns
+ * (`W-REGISTRY-UNUSED`) so the registry cannot rot silently.
  */
 function loadRegistry(file) {
   const data = readJson(file, "the claim registry");
@@ -177,9 +204,9 @@ function loadRegistry(file) {
         throw new GateError(`${RULES.registryInvalid}: "${key}" carries a non-object entry`);
       }
       for (const entryKey of Object.keys(entry)) {
-        if (!ENTRY_KEYS.has(entryKey)) {
+        if (!ENTRY_KEYS[key].has(entryKey)) {
           throw new GateError(
-            `${RULES.registryInvalid}: "${key}" entry carries unknown key ${JSON.stringify(entryKey)} (expected path, reason, trigger)`,
+            `${RULES.registryInvalid}: "${key}" entry carries unknown key ${JSON.stringify(entryKey)} (expected ${[...ENTRY_KEYS[key]].join(", ")})`,
           );
         }
       }
@@ -195,7 +222,58 @@ function loadRegistry(file) {
           `${RULES.registryInvalid}: "${key}" path ${JSON.stringify(entry.path)} must be repo-relative and stay inside the repo`,
         );
       }
-      lists[key].push({ path: entry.path, reason: entry.reason, trigger: entry.trigger, hits: 0 });
+      const allow = [];
+      if (entry.allow !== undefined) {
+        if (key !== "canonicalSurfaces") {
+          throw new GateError(
+            `${RULES.registryInvalid}: "${key}" entry ${JSON.stringify(entry.path)} carries "allow" — only a canonical surface declares exempt bare forms`,
+          );
+        }
+        if (!Array.isArray(entry.allow)) {
+          throw new GateError(
+            `${RULES.registryInvalid}: "allow" on ${JSON.stringify(entry.path)} must be an array`,
+          );
+        }
+        for (const form of entry.allow) {
+          if (form === null || typeof form !== "object" || Array.isArray(form)) {
+            throw new GateError(
+              `${RULES.registryInvalid}: "allow" on ${JSON.stringify(entry.path)} carries a non-object entry`,
+            );
+          }
+          for (const formKey of Object.keys(form)) {
+            if (!ALLOW_KEYS.has(formKey)) {
+              throw new GateError(
+                `${RULES.registryInvalid}: "allow" entry on ${JSON.stringify(entry.path)} carries unknown key ${JSON.stringify(formKey)} (expected form, reason, trigger)`,
+              );
+            }
+          }
+          for (const required of ["form", "reason", "trigger"]) {
+            if (!isString(form[required])) {
+              throw new GateError(
+                `${RULES.registryInvalid}: "allow" entry on ${JSON.stringify(entry.path)} needs a non-empty "${required}"`,
+              );
+            }
+          }
+          if (!ALLOW_FORM.test(form.form)) {
+            throw new GateError(
+              `${RULES.registryInvalid}: "allow" form ${JSON.stringify(form.form)} on ${JSON.stringify(entry.path)} is not a bare version (X.Y.Z or vX.Y.Z)`,
+            );
+          }
+          allow.push({
+            form: form.form.replace(/^v/, ""),
+            reason: form.reason,
+            trigger: form.trigger,
+            hits: 0,
+          });
+        }
+      }
+      lists[key].push({
+        path: entry.path,
+        reason: entry.reason,
+        trigger: entry.trigger,
+        hits: 0,
+        allow,
+      });
     }
   }
   const seen = new Set();
@@ -249,6 +327,14 @@ function trackedMarkdown(root) {
   try {
     const out = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.md"], {
       encoding: "utf8",
+      // The pair convention (`scripts/link-check` indexMarkdown, PR #595 review
+      // F3): a bounded buffer and a bounded wait, so an overflow or a hang
+      // fails as itself instead of surfacing as a generic enumeration error —
+      // and the locale is pinned because the "not a git repository" branch
+      // below reads git's message.
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+      env: { ...process.env, LC_ALL: "C", LANG: "C" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     return out.split("\0").filter(Boolean);
@@ -263,8 +349,21 @@ function trackedMarkdown(root) {
   }
 }
 
-/** Every Markdown file under `root`, sorted: the walk for a tree outside version control. */
-function walkMarkdown(dir, root, acc = []) {
+/**
+ * Every Markdown file under `root`, sorted: the walk for a tree outside version control.
+ * Directories are entered by REALPATH once (PR #595 review F4): the walk follows
+ * symlinked directories on purpose, and without the visited set a symlink cycle
+ * recursed without bound until the stack blew.
+ */
+function walkMarkdown(dir, root, acc = [], visited = new Set()) {
+  let real;
+  try {
+    real = realpathSync(dir);
+  } catch {
+    real = dir;
+  }
+  if (visited.has(real)) return acc;
+  visited.add(real);
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -283,7 +382,7 @@ function walkMarkdown(dir, root, acc = []) {
         isDir = false;
       }
     }
-    if (isDir) walkMarkdown(full, root, acc);
+    if (isDir) walkMarkdown(full, root, acc, visited);
     else if (entry.name.endsWith(".md")) {
       acc.push(path.relative(root, full).split(path.sep).join("/"));
     }
@@ -319,7 +418,7 @@ function readDocument(root, rel) {
  * Both rules over one document. `lines` keep the 1-based number the reader
  * sees, so a finding points at the sentence to fix.
  */
-function inspect({ rel, text, versions, cliVersion, canonical, record, findings }) {
+function inspect({ rel, text, versions, cliVersion, canonical, allow, record, findings }) {
   const lines = text.split("\n");
   const counts = { claims: 0, suppressed: 0 };
   for (const [index, line] of lines.entries()) {
@@ -355,11 +454,16 @@ function inspect({ rel, text, versions, cliVersion, canonical, record, findings 
     if (!canonical) continue;
     for (const match of stripped.matchAll(BARE)) {
       if (match[1] === cliVersion) continue;
+      const exempt = allow.find((entry) => entry.form === match[1]);
+      if (exempt !== undefined) {
+        exempt.hits += 1;
+        continue;
+      }
       findings.push({
         code: RULES.form,
         file: rel,
         line: index + 1,
-        message: `states ${match[0]}, but ${CLAIM_PACKAGE} is ${cliVersion} — write \`${CLAIM_PACKAGE}@${cliVersion}\`, and move the older version to a dated record`,
+        message: `states ${match[0]}, but ${CLAIM_PACKAGE} is ${cliVersion} — write \`${CLAIM_PACKAGE}@${cliVersion}\`, move the older version to a dated record, or declare the form in the surface's registry "allow" list if it is not a CLI claim`,
       });
     }
   }
@@ -383,7 +487,6 @@ export function check(options = {}) {
   const findings = [];
   const counters = { claims: 0, suppressed: 0 };
 
-  const canonicalPaths = new Set(registry.canonicalSurfaces.map((entry) => entry.path));
   const recordPaths = new Set(registry.records.map((entry) => entry.path));
 
   for (const entry of [...registry.canonicalSurfaces, ...registry.records]) {
@@ -397,12 +500,14 @@ export function check(options = {}) {
 
   for (const rel of files) {
     const record = registry.records.find((candidate) => candidate.path === rel);
+    const surface = registry.canonicalSurfaces.find((candidate) => candidate.path === rel);
     const counts = inspect({
       rel,
       text: readDocument(root, rel),
       versions,
       cliVersion,
-      canonical: canonicalPaths.has(rel),
+      canonical: surface !== undefined,
+      allow: surface?.allow ?? [],
       record: record !== undefined,
       findings,
     });
@@ -416,6 +521,15 @@ export function check(options = {}) {
       const warning = `${RULES.registryUnused}: "records" entry ${JSON.stringify(entry.path)} suppresses no claim — remove it or fix its path`;
       warnings.push(warning);
       messages.push(warning);
+    }
+  }
+  for (const entry of registry.canonicalSurfaces) {
+    for (const form of entry.allow) {
+      if (form.hits === 0) {
+        const warning = `${RULES.registryUnused}: "allow" form ${JSON.stringify(form.form)} on ${JSON.stringify(entry.path)} matches no bare version — remove it or fix the form`;
+        warnings.push(warning);
+        messages.push(warning);
+      }
     }
   }
 
