@@ -10,7 +10,9 @@
  * `achievements` REQUIRES the field, so its matrix stops at `private`/`unlisted`
  * — across `credentials`, `artifacts`, `projects`, `experience` and
  * `achievements`, plus a ledger record and a release event addressed to a
- * private unit. `MARKERS` below is the scan set; see its comment for why three
+ * private unit. Since v2.1 (D34, #586) the fixture also carries an
+ * `identity.links[]` row declared `private` — links are absent = public, so
+ * the row proves the link filter on every surface below. `MARKERS` below is the scan set; see its comment for why three
  * classes of string are needed, and the matrix case at the end for the check
  * that keeps this paragraph honest (the fixture, not the prose, is the claim).
  *
@@ -66,8 +68,9 @@ rmSync(join(WS, ".pasco"), { recursive: true, force: true });
  *      without carrying its text (the vector the `deployments` fixture calls
  *      out);
  *   3. the values with no room for a prefix: each non-public artifact's locator
- *      URL (`private-work` / `unlisted-work` / `absent-work`) and the
- *      private-only release id (`v-private-only`).
+ *      URL (`private-work` / `unlisted-work` / `absent-work`), the private-only
+ *      release id (`v-private-only`) and the D34 private link row's URL
+ *      (`private-link`, v2.1 #586).
  */
 const MARKERS = [
   "PRIVATE-",
@@ -80,6 +83,7 @@ const MARKERS = [
   "unlisted-work",
   "absent-work",
   "v-private-only",
+  "private-link",
 ] as const;
 
 interface RunResult {
@@ -141,6 +145,15 @@ describe("D27 leak — the renderer surfaces (compile is the choke point)", () =
     const slice = compile(load(FIXTURE), "github-readme", "en");
     const smuggled = {
       ...slice,
+      // D34 (v2.1, #586): a smuggled `private` link row must not render either —
+      // the renderer re-guards links at the seam like the registry blocks.
+      identity: {
+        ...slice.identity,
+        links: [
+          ...(slice.identity.links ?? []),
+          { url: "https://example.com/private-link-smuggled", visibility: "private" },
+        ],
+      },
       projects: [
         ...slice.projects,
         { id: "smuggled-proj", name: "PRIVATE-SMUGGLED-PROJ", visibility: "private" },
@@ -231,6 +244,9 @@ describe("D27 leak — the export surface", () => {
       "example.com/unlisted-work",
       "example.com/absent-work",
       "v-private-only",
+      // D34 (v2.1, #586): the private link row exists in the SSOT — the clean
+      // default export is the filter working, not a fixture that never had it.
+      "example.com/private-link",
       // `achievements` carries `visibility` but is NOT in the migration set: a
       // key filter that reused that set kept `achievements:<id>` (the leak the
       // fourth pass found). Both the ledger address and the release id prove the

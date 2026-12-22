@@ -15,7 +15,29 @@
  */
 
 import { isPublicEntry } from "./registry.js";
-import type { Deployments, LoadedProfile, Profile } from "./types.js";
+import type { Deployments, Identity, LoadedProfile, Profile } from "./types.js";
+
+/** The D34 link rule (v2.1, #586): a link row is PUBLIC when the field is
+ *  absent — unlike the D27 entry blocks, `identity.links[]` has always been
+ *  public by construction, so the default keeps every pre-v2.1 workspace
+ *  byte-identical and the field exists to declare a row private at the origin.
+ *  Only an explicit `private` withholds a row; the link enum has no `unlisted`. */
+export function isPublicLink(link: { visibility?: string }): boolean {
+  return link.visibility !== "private";
+}
+
+/** The D34 filter over `identity` (§18.5): the SAME object when no link row is
+ *  private (byte-identical passthrough — an absent `links` stays absent), else a
+ *  copy whose `links` drops the private rows. One home for the rule: `compile()`,
+ *  `publicProjection()` and the D28 egress units read it, and `structured-data.ts`
+ *  applies the same predicate in its role accessors because `pasco entity
+ *  --jsonld` calls it directly on the SSOT. */
+export function publicIdentity(identity: Identity): Identity {
+  const links = identity.links;
+  if (links === undefined) return identity;
+  const kept = links.filter(isPublicLink);
+  return kept.length === links.length ? identity : { ...identity, links: kept };
+}
 
 /** The row blocks whose visibility is optional with absent = private (v2.0).
  *  `achievements` is deliberately absent: it keeps `visibility` REQUIRED (v1.16,
@@ -99,9 +121,11 @@ export function notPublishableKeys(profile: LoadedProfile): Set<string> {
  * refuses a dangling ref in the SSOT, and the projection must keep that property
  * or the default export would hand out ids a reader cannot resolve. The roots
  * stay present (a list root that empties is `[]`, not absent), and the blocks
- * without a visibility field are passed through untouched — `identity`,
- * `bios`/`headlines`, `publications`, `press`, `education`, `skills`, `faq` and
- * the rest are public by contract (§18.5).
+ * without a visibility field are passed through untouched — `bios`/`headlines`,
+ * `publications`, `press`, `education`, `skills`, `faq` and the rest are public by
+ * contract (§18.5). `identity` is the one exception inside that set: since v2.1
+ * (D34, #586) its `links` rows may declare `visibility: private` (absent = public),
+ * and `publicIdentity()` drops those rows here.
  *
  * `deployments` is keyed by the §19 ledger address, so a record for a private
  * unit leaks the unit's existence (and its name). It is dropped. `releases[]`
@@ -189,6 +213,7 @@ export function publicProjection(profile: LoadedProfile): LoadedProfile {
 
   return {
     ...profile,
+    identity: publicIdentity(profile.identity),
     credentials: publicCredentials,
     artifacts: publicArtifacts,
     projects,

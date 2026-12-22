@@ -37,6 +37,7 @@ import type {
   StructuredDataReadiness,
 } from "./types.js";
 import { textOf } from "./types.js";
+import { isPublicLink } from "./visibility.js";
 
 /** Default when a link carries no explicit role — keeps pre-v1.6 output unchanged. */
 export const DEFAULT_LINK_ROLE: LinkRole = "realization";
@@ -50,9 +51,17 @@ export function linkRole(link: { role?: LinkRole }): LinkRole {
  * URLs of the links carrying a given role. The single accessor every consumer uses —
  * so `sameAs`, `@id` and the eligibility checks can never disagree about which link
  * plays which role.
+ *
+ * D34 (v2.1, #586): a link row declared `visibility: private` plays NO public role —
+ * it is skipped here (absent = public, so a row with no field behaves as today).
+ * The filter lives in the accessor, not in a caller, because `pasco entity --jsonld`
+ * calls `structuredData()` directly on the SSOT.
  */
 export function linksWithRole(identity: Identity | undefined, role: LinkRole): string[] {
-  return (identity?.links ?? []).filter((l) => linkRole(l) === role).map((l) => l.url);
+  return (identity?.links ?? [])
+    .filter((l) => isPublicLink(l))
+    .filter((l) => linkRole(l) === role)
+    .map((l) => l.url);
 }
 
 /**
@@ -76,9 +85,12 @@ export function linksWithRole(identity: Identity | undefined, role: LinkRole): s
  * D16) and makes a product judgement inside a regex. The user marks which link is their
  * entity; encoding *their* intent better than they can is not this engine's job. It is
  * self-correcting: reorder the links, or mark a different one.
+ *
+ * D34 (v2.1, #586): a `private` link is never the anchor — it is skipped like in
+ * `linksWithRole`, so a private `role: identity` row yields no `@id`.
  */
 export function entityId(identity: Identity | undefined): string | undefined {
-  return (identity?.links ?? []).find((l) => linkRole(l) === "identity")?.url;
+  return (identity?.links ?? []).find((l) => isPublicLink(l) && linkRole(l) === "identity")?.url;
 }
 
 /**

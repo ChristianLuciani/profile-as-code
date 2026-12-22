@@ -172,6 +172,12 @@ export const CONTRACT_HISTORY: readonly ContractMinor[] = [
     ],
     buys: "privacy by default (D27) — `pasco migrate` makes existing rows explicit (`visibility: public`) and `pasco doctor --contract-delta` reports the rows still missing the field; the same minor adds `credentials[].verifyMode` (D32) — a pointer's STRENGTH (`direct` | `lookup` | `request`, absent = `direct`, so nothing migrates) and a row that declares it without `verifyUrl` fails `load`",
   },
+  {
+    version: "2.1",
+    fields: ["identity.links[].visibility"],
+    notFields: ["links"],
+    buys: "per-link privacy at the origin (D34, #586) — a `private` link row reaches no public surface (sameAs/@id, renderers, the default export) and its publication is a D28-privileged private→public transition",
+  },
 ];
 
 /** The accepted floor grammar: exactly `MAJOR.MINOR`, digits only. */

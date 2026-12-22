@@ -16,6 +16,7 @@
  */
 
 import type { Lang, Platform, PlatformProfile } from "@profile-as-code/core";
+import { isPublicLink } from "@profile-as-code/core";
 import { mdHref, mdText } from "@profile-as-code/markdown";
 
 export const deploySpec = "git" as const;
@@ -197,7 +198,9 @@ export function render(p: PlatformProfile, opts: RenderOptions = {}): RenderResu
   // the structured data is a DIFFERENT set — `role: realization` links plus the
   // claimed handles — resolved by core (v1.6/#103), never re-derived here.
   const visibleLinks = [
-    ...(p.identity.links ?? []).map((l) => l.url),
+    // D34 (v2.1, #586): seam re-guard — a hand-built slice must not smuggle a
+    // `private` link row past compile() (the isPublicEntry precedent, §18.5).
+    ...(p.identity.links ?? []).filter(isPublicLink).map((l) => l.url),
     ...claimed.map((h) => h.url as string),
   ].filter((url, index, all) => all.indexOf(url) === index);
   if (visibleLinks.length > 0 || p.identity.email !== undefined) {

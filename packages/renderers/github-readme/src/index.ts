@@ -29,6 +29,7 @@ import {
   completenessLine,
   emitsVerifyUrl,
   isPublicEntry,
+  isPublicLink,
   orderedForSurface,
   PLATFORM_ICONS,
 } from "@profile-as-code/core";
@@ -241,10 +242,13 @@ export function render(p: PlatformProfile, opts: RenderOptions = {}): RenderResu
 
   // Badges: ONE per platform, in identity.links order — the canonical profile
   // links first (project/repo links share the github platform but are not
-  // badges; they live in Projects/Links sections).
+  // badges; they live in Projects/Links sections). D34 (v2.1, #586): the seam
+  // re-guard — a hand-built slice must not smuggle a `private` link row past
+  // the compile() choke point (the isPublicEntry precedent for the registry
+  // blocks, §18.5).
   const seenBadge = new Set<string>();
   const badges: string[] = [];
-  for (const l of p.identity.links ?? []) {
+  for (const l of (p.identity.links ?? []).filter(isPublicLink)) {
     if (l.platform === undefined) continue;
     if (seenBadge.has(l.platform)) continue;
     const b = PLATFORM_ICONS[l.platform];
@@ -378,8 +382,9 @@ export function render(p: PlatformProfile, opts: RenderOptions = {}): RenderResu
   // `hostnamePath(l.url)` (issue option (b)) — exactly the label project links
   // already use, so the two link families stay visually consistent; loose
   // labels stay bracket-safe like every other label. `||` (not `??`) so the
-  // empty string also counts as label-less.
-  for (const l of p.identity.links ?? [])
+  // empty string also counts as label-less. D34 (v2.1, #586): same seam re-guard
+  // as the badges loop — a `private` link row never renders.
+  for (const l of (p.identity.links ?? []).filter(isPublicLink))
     out.push("", `- [${mdText(l.label || hostnamePath(l.url))}](${mdHref(l.url)})`);
 
   // The entity's structured data comes from core (v1.6/#103) — this renderer NEVER

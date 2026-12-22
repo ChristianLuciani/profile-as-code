@@ -49,16 +49,19 @@ function keysOf(profile: LoadedProfile, scope: "public" | "all"): string[] {
 }
 
 describe("egress manifest — what leaves, and how it is addressed", () => {
-  it("names the five gated blocks in one declared set", () => {
-    // The four migration blocks + achievements (the field is required there):
-    // a block added to VISIBILITY_BLOCKS without appearing here would be a
-    // silent egress hole, so the set is asserted, not assumed.
+  it("names the gated blocks in one declared set", () => {
+    // The four migration blocks + achievements (the field is required there) +
+    // identity.links since v2.1 (D34, #586 — absent = public, so its disclosure
+    // predicate is isPublicLink): a block added to the gated set without
+    // appearing here would be a silent egress hole, so the set is asserted, not
+    // assumed.
     expect([...EGRESS_BLOCKS]).toEqual([
       "credentials",
       "artifacts",
       "projects",
       "experience",
       "achievements",
+      "identity.links",
     ]);
   });
 
@@ -513,5 +516,56 @@ describe("the fixture is read, never mutated", () => {
     expect(readFileSync(join(ACHIEVEMENTS, "content", "credentials.yaml"), "utf8")).toContain(
       "visibility: private",
     );
+  });
+});
+
+describe("D34 link units (v2.1, #586) — identity.links at egress", () => {
+  /** A profile whose only gated rows are link rows, built on the fixture's
+   *  normalized shape so `disclosureUnits` reads a real LoadedProfile. */
+  function linkProfile(links: Record<string, unknown>[]): LoadedProfile {
+    const profile = fixture();
+    profile.identity = {
+      ...profile.identity,
+      links: links as LoadedProfile["identity"]["links"],
+    };
+    return profile;
+  }
+
+  it("the public scope discloses absent/public links and withholds a private one", () => {
+    const profile = linkProfile([
+      { url: "https://example.com/absent" },
+      { url: "https://example.com/public", visibility: "public" },
+      { url: "https://example.com/private", visibility: "private" },
+    ]);
+    const linkUnits = (scope: "public" | "all") =>
+      disclosureUnits(profile, scope).filter((unit) => unit.block === "identity.links");
+    expect(linkUnits("public").map((unit) => unit.key)).toEqual([
+      "identity.links[0]",
+      "identity.links[1]",
+    ]);
+    // `--all` discloses every row, private included (the break-glass scope).
+    expect(linkUnits("all").map((unit) => unit.key)).toEqual([
+      "identity.links[0]",
+      "identity.links[1]",
+      "identity.links[2]",
+    ]);
+  });
+
+  it("flipping a private link to public fires the private→public transition", () => {
+    const before = linkProfile([{ url: "https://example.com/private", visibility: "private" }]);
+    const baseline = egressBaselineOf(egressManifest(before, "public"), "2026-12-22T00:00:00Z");
+    expect(baseline.publicUnits).not.toContain("identity.links[0]");
+
+    const after = linkProfile([{ url: "https://example.com/private", visibility: "public" }]);
+    const manifest = egressManifest(after, "public");
+    const transitions = newlyPublicUnits(manifest, baseline);
+    expect(transitions.map((unit) => unit.key)).toEqual(["identity.links[0]"]);
+    expect(transitions[0]?.block).toBe("identity.links");
+  });
+
+  it("a link that stays private never transitions", () => {
+    const profile = linkProfile([{ url: "https://example.com/private", visibility: "private" }]);
+    const baseline = egressBaselineOf(egressManifest(profile, "public"), "2026-12-22T00:00:00Z");
+    expect(newlyPublicUnits(egressManifest(profile, "public"), baseline)).toEqual([]);
   });
 });

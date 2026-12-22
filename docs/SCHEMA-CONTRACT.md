@@ -33,11 +33,15 @@ same bytes forever. The tag-pinned raw URL is the only published form: a
 floating ref (`main`) or any private path is refused by the gate and may not
 appear on this surface (AGENTS.md rule 9).
 
-## The current contract — v2.0, not yet published
+## The current contract — v2.1, not yet published
 
-`main` carries schema **v2.0** (D27, #498: `visibility` optional with absent =
-`private` on `credentials[]`, `artifacts[]`, `projects[]` and `experience[]`;
-`achievements[]` keeps it required). The `v0.5.0` tag still carries **v1.16**
+`main` carries schema **v2.1** — the v2.0 minor (D27, #498: `visibility`
+optional with absent = `private` on `credentials[]`, `artifacts[]`, `projects[]`
+and `experience[]`; `achievements[]` keeps it required; D32, #556:
+`credentials[].verifyMode`) plus v2.1 (D34, #586: `identity.links[]` rows gain an
+optional `visibility` — `public` | `private`, **absent = `public`**, so a link
+row stays public by construction unless the owner declares it private at the
+origin). The `v0.5.0` tag still carries **v1.16**
 (the additive `achievements[]` release), so `current` in
 `schema/consumer-contract.json` says `published: false` with `artifact: null`
 and a note naming the checkout; `released` names `v0.5.0`. The earlier artifact —
@@ -45,14 +49,14 @@ and a note naming the checkout; `released` names `v0.5.0`. The earlier artifact 
 
 | Field | Value |
 |---|---|
-| Schema version | `v2.0` |
-| sha256 | `c1df762f1a4159f71fcfa0ce5c8243a3481d712b27528ac9368694d9fc9434d1` |
+| Schema version | `v2.1` |
+| sha256 | `4ff8237748741a87e0a70e28144a11fada90f1e3576c64c653cc3c5309b4bfb4` |
 | Published artifact | none yet — the next release publishes these bytes |
 
-A v1.x workspace still validates against v2.0 unchanged **unless** a public
+A v1.x workspace still validates against v2.1 unchanged **unless** a public
 achievement references an unmigrated row in any of the four visibility blocks
 (`credentialId`, `artifactId` or `refs` to `credentials`/`artifacts`/`projects`/
-`experience`): absent visibility is private under v2.0, so that cross-reference
+`experience`): absent visibility is private under v2.0+ (D27), so that cross-reference
 is the §18.5 leak and `load()` fails (build/validate/doctor exit 1; the error
 names `pasco migrate`).
 The **default** also changed, so published output changes until the workspace
@@ -61,7 +65,7 @@ runs `pasco migrate` once. That command writes `visibility: public` on every
 (comments and layout preserved; idempotent). `pasco doctor --contract-delta`
 reports the rows still missing it.
 
-D32 (#556) adds one field to the same unpublished v2.0: `credentials[].verifyMode`
+D32 (#556) added one field to the v2.0 minor: `credentials[].verifyMode`
 (`direct` | `lookup` | `request`, absent = `direct`) declares the STRENGTH of the
 `verifyUrl` pointer. It is additive twice over — a workspace that omits it
 validates against v1.16 and emits byte-identical JSON-LD and `[verify]` links,
@@ -96,7 +100,7 @@ PY
 
 `profile.json` is the `profile` object of `pasco export profile --json` (SPEC
 §7.5) or any object in that shape. The printed `$id` names the contract version,
-not a byte-image: `…/v2.0/…` for the current `main` checkout (above; the next
+not a byte-image: `…/v2.1/…` for the current `main` checkout (above; the next
 release publishes these bytes), `…/v1.16/…` for the released `v0.5.0` artifact,
 and `…/v1.15/…` for the earlier `v0.3.7` artifact, which stays valid forever for
 a consumer that pins it. When the

@@ -4,7 +4,8 @@
  * — they are language-independent and identical on every platform (that is what
  * makes them GEO-citable). The ONE exception is visibility (D27): experience,
  * projects, credentials and artifacts are filtered by `isPublicEntry()` before
- * the slice. Text (bios, headlines, statement, audiences, citationsGoal) is
+ * the slice, and `identity.links` by the D34 rule (v2.1, #586 — a `private` link
+ * row is dropped, absent = public). Text (bios, headlines, statement, audiences, citationsGoal) is
  * filtered by platform+lang, falling back to `en` when the requested lang is
  * absent (EN is always required by the schema).
  *
@@ -24,6 +25,7 @@ import {
 import { structuredData } from "./structured-data.js";
 import type { Lang, Platform, PlatformProfile, Profile } from "./types.js";
 import { PLATFORMS } from "./types.js";
+import { publicIdentity } from "./visibility.js";
 
 const LANG_IDS: readonly string[] = ["en", "es", "fr"] as const;
 
@@ -131,6 +133,9 @@ export function compile(
   const selectedProfile = selection?.profile ?? profile;
   const facts = {
     ...selectedProfile,
+    // D34 (v2.1, #586): a `private` link row never reaches a renderer — the same
+    // D27 exception visibility is, applied to identity.links (absent = public).
+    identity: publicIdentity(selectedProfile.identity),
     experience: (selectedProfile.experience ?? []).filter(isPublicEntry),
     projects: (selectedProfile.projects ?? []).filter(isPublicEntry),
     credentials: (selectedProfile.credentials ?? []).filter(isPublicEntry),

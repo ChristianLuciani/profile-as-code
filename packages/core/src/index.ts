@@ -279,9 +279,11 @@ export type {
 export { LANGS, PLATFORMS, textOf } from "./types.js";
 export type { MissingVisibilityRow, VisibilityBlock } from "./visibility.js";
 export {
+  isPublicLink,
   missingVisibility,
   needsVisibilityMigration,
   notPublishableKeys,
+  publicIdentity,
   publicProjection,
   VISIBILITY_BLOCKS,
 } from "./visibility.js";

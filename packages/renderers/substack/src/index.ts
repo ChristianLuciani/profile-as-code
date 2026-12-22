@@ -22,7 +22,7 @@
  */
 
 import type { PlatformProfile } from "@profile-as-code/core";
-import { textOf } from "@profile-as-code/core";
+import { isPublicLink, textOf } from "@profile-as-code/core";
 
 /** SPEC §7 Renderer contract (`deploySpec: 'git' | 'api' | 'manual'`). Substack
  *  has no public write API for the profile body or the publication copy, so the
@@ -72,7 +72,12 @@ function handleOf(p: PlatformProfile): string | undefined {
  * already their own lines when the SSOT declares them.
  */
 function linksOf(p: PlatformProfile): string | undefined {
-  const urls = (p.identity.links ?? []).map((link) => link.url.trim()).filter((url) => url !== "");
+  // D34 (v2.1, #586): seam re-guard — a `private` link row never reaches the
+  // paste sheet, even from a hand-built slice (the isPublicEntry precedent).
+  const urls = (p.identity.links ?? [])
+    .filter(isPublicLink)
+    .map((link) => link.url.trim())
+    .filter((url) => url !== "");
   return urls.length === 0 ? undefined : urls.join(" · ");
 }
 

@@ -9,7 +9,23 @@ minor versions may contain breaking contract changes.
 
 ## [Unreleased]
 
-_(nothing yet — the next cycle)_
+### Added
+
+- **D34 — `identity.links[]` rows carry an optional `visibility` (#586, schema
+  v2.1)** — a link row gains `visibility: public | private` with **absent =
+  `public`** (deliberately not D27's absent = private: links have always been
+  public by construction, so every pre-v2.1 workspace keeps validating and
+  publishing byte-identically). The field exists so a sensitive row — a personal
+  number, #563 decision 3 — is declared private where it is written. A `private`
+  link reaches no public surface: not the JSON-LD `sameAs`/`@id` (the
+  `structured-data.ts` role accessors skip it), not a renderer (`compile()` and
+  the renderer seam re-guards drop it), not the default `export profile`
+  projection; and it is a D28 egress unit (`identity.links[index]`), so flipping
+  it to `public` fires the private→public transition and demands the receipt.
+  Declared upgrade note: the first egress after upgrading prompts once for a
+  workspace that carries links (the recorded baseline predates link units — a
+  false positive in the safe direction, self-healing after one confirmation).
+  Spec: `docs/SPEC.md` D34 + §15.4/§18.5/§7.5/§7.11.
 
 ## [0.6.0] - 2026-11-18
 

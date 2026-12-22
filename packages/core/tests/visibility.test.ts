@@ -14,15 +14,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   compile,
   isPublicEntry,
+  isPublicLink,
   load,
   missingVisibility,
   needsVisibilityMigration,
   notPublishableKeys,
+  publicIdentity,
   publicProjection,
   registryCheck,
   SchemaValidationError,
 } from "../src/index.js";
-import type { Profile } from "../src/types.js";
+import type { Identity, Profile } from "../src/types.js";
 
 function profile(overrides: Partial<Profile>): Profile {
   return { identity: { name: "Example" }, ...overrides } as Profile;
@@ -400,5 +402,62 @@ describe("D27 — publicProjection(): the projection is the ONE filter (SPEC §7
     expect(projected.releases).toEqual([]);
     expect(projected.deployments).toEqual({});
     expect(projected.identity.name).toBe("Example");
+  });
+});
+
+describe("the D34 link visibility (schema v2.1, #586)", () => {
+  it("isPublicLink: absent = public, only an explicit private withholds the row", () => {
+    expect(isPublicLink({})).toBe(true);
+    expect(isPublicLink({ visibility: "public" })).toBe(true);
+    expect(isPublicLink({ visibility: "private" })).toBe(false);
+  });
+
+  it("publicIdentity passes an identity with no private link through by reference", () => {
+    const identity = { name: "Example" } as Identity;
+    expect(publicIdentity(identity)).toBe(identity);
+    const withPublicLink = {
+      name: "Example",
+      links: [{ url: "https://example.com/a" }],
+    } as Identity;
+    expect(publicIdentity(withPublicLink)).toBe(withPublicLink);
+  });
+
+  it("publicProjection drops a private link row and keeps absent/public rows", () => {
+    const dir = workspace({
+      "identity.yaml": [
+        "name: Example",
+        "links:",
+        "  - url: https://example.com/absent",
+        "  - url: https://example.com/public",
+        "    visibility: public",
+        "  - url: https://example.com/private",
+        "    visibility: private",
+        "",
+      ].join("\n"),
+    });
+    const loaded = load(dir);
+    // The SSOT keeps every row — the projection is a reading, not a rewrite.
+    expect(loaded.identity.links).toHaveLength(3);
+    const projected = publicProjection(loaded);
+    expect(projected.identity.links?.map((link) => link.url)).toEqual([
+      "https://example.com/absent",
+      "https://example.com/public",
+    ]);
+    expect(loaded.identity.links).toHaveLength(3);
+  });
+
+  it("the compile slice a renderer sees carries no private link", () => {
+    const dir = workspace({
+      "identity.yaml": [
+        "name: Example",
+        "links:",
+        "  - url: https://example.com/public",
+        "  - url: https://example.com/private",
+        "    visibility: private",
+        "",
+      ].join("\n"),
+    });
+    const slice = compile(load(dir), "github-readme", "en");
+    expect(slice.identity.links?.map((link) => link.url)).toEqual(["https://example.com/public"]);
   });
 });

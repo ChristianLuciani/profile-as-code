@@ -32,7 +32,9 @@
  *
  * **Why the disclosure units are keyed on the SSOT.** They are the rows whose
  * visibility decides egress (the four migration blocks plus `achievements`, the
- * fifth block that carries the field with it REQUIRED since v1.16). A row with a
+ * fifth block that carries the field with it REQUIRED since v1.16, plus the
+ * `identity.links[]` rows since v2.1 — D34, #586, whose absent = public rule
+ * makes a private link's publication a transition the gate must see). A row with a
  * stable `id` is addressed `block:id`; a row without one is addressed
  * `block[index]` at its SSOT position — never at its position in the filtered
  * projection, because filtering shifts those indices and every surviving row
@@ -52,7 +54,7 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "./ledger.js";
 import { isPublicEntry } from "./registry.js";
 import type { LoadedProfile } from "./types.js";
-import { publicProjection, VISIBILITY_BLOCKS } from "./visibility.js";
+import { isPublicLink, publicProjection, VISIBILITY_BLOCKS } from "./visibility.js";
 
 /** The manifest contract version. Bumped additively when the record shape grows
  *  (S503b fills `keyId` with the signing key's id; the reader refuses a version
@@ -82,8 +84,13 @@ export type EgressReason = "private-to-public" | "full-export" | "baseline-unrea
 /** The blocks whose rows are gated at egress. `VISIBILITY_BLOCKS` is the
  *  MIGRATION set (the four blocks whose field is optional with absent = private);
  *  `achievements` carries the same §18.5 rule with the field REQUIRED (v1.16),
- *  so it is gated here but has nothing to migrate. */
-export const EGRESS_BLOCKS = [...VISIBILITY_BLOCKS, "achievements"] as const;
+ *  so it is gated here but has nothing to migrate. `identity.links` joins in
+ *  v2.1 (D34, #586): a link row carries the field with absent = PUBLIC, so its
+ *  disclosure predicate is `isPublicLink`, not `isPublicEntry` — and flipping a
+ *  private link to public is exactly the private→public transition D28 exists
+ *  to authorize. Link rows carry no `id`, so they are addressed
+ *  `identity.links[index]` at their SSOT position. */
+export const EGRESS_BLOCKS = [...VISIBILITY_BLOCKS, "achievements", "identity.links"] as const;
 
 export type EgressBlock = (typeof EGRESS_BLOCKS)[number];
 
@@ -177,6 +184,12 @@ export interface EgressAuditRecord {
 export type EgressRecordCore = Omit<EgressAuditRecord, "hash" | "baselineHash">;
 
 function rowsOf(profile: LoadedProfile, block: EgressBlock): Record<string, unknown>[] {
+  // D34 (v2.1): identity.links is nested under the identity root, not a root
+  // array — the one block that needs its own path.
+  if (block === "identity.links") {
+    const links = profile.identity?.links;
+    return Array.isArray(links) ? (links as Record<string, unknown>[]) : [];
+  }
   const rows = (profile as unknown as Record<string, unknown>)[block];
   return Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
 }
@@ -186,7 +199,10 @@ export function disclosureUnits(profile: LoadedProfile, scope: EgressScope): Egr
   const units: EgressUnit[] = [];
   for (const block of EGRESS_BLOCKS) {
     rowsOf(profile, block).forEach((row, index) => {
-      if (scope === "public" && !isPublicEntry(row)) return;
+      // The disclosure predicate is per block: the D27 entry blocks publish only
+      // an explicit `public`; a D34 link row is public unless declared `private`.
+      const disclosed = block === "identity.links" ? isPublicLink(row) : isPublicEntry(row);
+      if (scope === "public" && !disclosed) return;
       const declared = row.id;
       const id = typeof declared === "string" && declared !== "" ? declared : undefined;
       units.push({

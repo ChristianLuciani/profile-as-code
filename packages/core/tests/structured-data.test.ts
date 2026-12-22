@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { load, SchemaValidationError, structuredData } from "../src/index.js";
+import { entityId, load, SchemaValidationError, sameAsUrls, structuredData } from "../src/index.js";
+import type { Profile } from "../src/types.js";
 
 /**
  * The v1.10 answer-engine surface (#288, consumer half in #316): identity.definition
@@ -274,5 +275,55 @@ describe("structuredData — D27 visibility (schema v2.0)", () => {
     expect(sd.fields.jobTitle).toBeUndefined();
     expect(sd.fields.worksFor).toBeUndefined();
     expect(JSON.stringify(sd.jsonLd)).not.toContain("Secret");
+  });
+});
+
+describe("D34 link visibility (schema v2.1, #586) — sameAs and @id", () => {
+  function profileWith(links: Record<string, unknown>[]): Profile {
+    return {
+      identity: {
+        name: "Ada Example",
+        links: [{ url: "https://ada.example", role: "identity" }, ...links],
+      },
+    } as Profile;
+  }
+
+  it("a private link reaches neither sameAs nor @id", () => {
+    const profile = profileWith([
+      { url: "https://example.com/public", role: "realization" },
+      { url: "https://example.com/private", role: "realization", visibility: "private" },
+      { url: "https://example.com/private-id", role: "identity", visibility: "private" },
+    ]);
+    expect(sameAsUrls(profile)).toEqual(["https://example.com/public"]);
+    // The public role:identity link still anchors; the private one never competes.
+    expect(entityId(profile.identity)).toBe("https://ada.example");
+  });
+
+  it("a private role:identity link yields no @id when it is the only anchor", () => {
+    const profile = {
+      identity: {
+        name: "Ada Example",
+        links: [{ url: "https://example.com/private-id", role: "identity", visibility: "private" }],
+      },
+    } as Profile;
+    expect(entityId(profile.identity)).toBeUndefined();
+    const view = structuredData(profile, "en");
+    const jsonLd = view.jsonLd as { "@id"?: string; sameAs?: string[] } | undefined;
+    expect(jsonLd?.["@id"]).toBeUndefined();
+    expect(jsonLd?.sameAs).toEqual([]);
+  });
+
+  it("the emitted JSON-LD carries no private link URL anywhere", () => {
+    const profile = profileWith([{ url: "https://example.com/private", visibility: "private" }]);
+    const view = structuredData(profile, "en");
+    expect(JSON.stringify(view)).not.toContain("https://example.com/private");
+  });
+
+  it("a link with no visibility field behaves exactly as before (absent = public)", () => {
+    const profile = profileWith([{ url: "https://example.com/plain" }]);
+    expect(sameAsUrls(profile)).toEqual(["https://example.com/plain"]);
+    const view = structuredData(profile, "en");
+    const jsonLd = view.jsonLd as { sameAs?: string[] } | undefined;
+    expect(jsonLd?.sameAs).toEqual(["https://example.com/plain"]);
   });
 });
