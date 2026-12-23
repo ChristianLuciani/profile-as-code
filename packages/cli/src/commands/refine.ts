@@ -17,6 +17,7 @@ import {
   LoadError,
   load,
   SchemaValidationError,
+  schemaRefusalHeader,
   textOf,
 } from "@profile-as-code/core";
 import { parseDocument, stringify } from "yaml";
@@ -54,7 +55,7 @@ function loadProfile(workspace: string): ReturnType<typeof load> | number {
       return report("refine", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

@@ -97,6 +97,8 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     expect(issue.path).toBe("socialHandles.0.platform");
     expect(issue.message).toBe("Invalid option: 42 is not one of the declared values");
     expect(issue.message).not.toContain("github-readme");
+    // the typed value travels structurally too (#598 pass 5 F3)
+    expect(issue.actual).toBe(42);
     const expected = issue.expected;
     expect(Array.isArray(expected)).toBe(true);
     // above the inline limit — the exact size moves with the enum, the rule does not
@@ -110,6 +112,15 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     });
     expect(issues).toHaveLength(1);
     expect(issues[0]?.message).toBe("Invalid option: 10 is not one of the declared values");
+  });
+
+  it("carries the expected type structurally on invalid_type (#598 pass 5 F3)", () => {
+    const issues = violationsOf({ identity: {} });
+    const name = issues.find((i) => i.path === "identity.name");
+    expect(name).toBeDefined();
+    expect(name?.expected).toBe("string");
+    // the human line is untouched — only the structural field is added
+    expect(name?.message).toContain("expected string");
   });
 
   it("keeps the inline list for small enums and still suggests a typo", () => {

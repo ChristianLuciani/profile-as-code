@@ -21,7 +21,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { LoadedProfile, Platform } from "@profile-as-code/core";
-import { LoadError, load, publicProjection, SchemaValidationError } from "@profile-as-code/core";
+import {
+  LoadError,
+  load,
+  publicProjection,
+  SchemaValidationError,
+  schemaRefusalHeader,
+} from "@profile-as-code/core";
 import { parseDocument } from "yaml";
 import { isQuantitativeClaim } from "../claims.js";
 import {
@@ -210,7 +216,7 @@ function loadProfile(workspace: string): LoadedProfile | number {
       return report("post", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

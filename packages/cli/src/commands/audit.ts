@@ -54,6 +54,7 @@ import {
   load,
   publicProjection,
   SchemaValidationError,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import { isQuantitativeClaim } from "../claims.js";
 import { reconciledDrift } from "../drift-reconcile.js";
@@ -462,7 +463,7 @@ export function runAudit(args: AuditArgs): number {
       return report("audit", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

@@ -34,6 +34,7 @@ import {
   load,
   missingVisibility,
   SchemaValidationError,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import type { ContractDeltaReport } from "../contract-history.js";
 import {
@@ -114,7 +115,7 @@ function loadWorkspace(workspace: string): {
         valid: false,
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       };

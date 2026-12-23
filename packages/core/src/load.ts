@@ -197,6 +197,9 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
             ? `Invalid option: ${rendered} is not one of the declared values`
             : issue.message,
         expected: values,
+        // the typed value travels structurally too, when its type allows it
+        // (#598 pass 5 F3: with platform: 42 the 42 must not live only in prose)
+        ...(typeof actual === "number" ? { actual } : {}),
       });
     }
     const nearest = nearestEnumValue(actual, values);
@@ -247,6 +250,16 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
       message: issue.message,
       expected: issue.pattern,
       ...(typeof actual === "string" ? { actual } : {}),
+    });
+  }
+
+  if (issue.code === "invalid_type") {
+    // The expected type travels structurally too (#598 pass 5 F3): a --json
+    // consumer reads `expected` instead of parsing "expected string, received …"
+    return withRemedy({
+      path,
+      message: issue.message,
+      ...(typeof issue.expected === "string" ? { expected: issue.expected } : {}),
     });
   }
 

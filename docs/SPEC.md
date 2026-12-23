@@ -2047,7 +2047,10 @@ non-portable); delete-on-revoke (the consumer's copy is already out).
 A schema refusal is a contract surface: it names the remedy, not only the
 violation. Every violation carries `{ path, message, hint?, expected?, actual? }`
 — stable `path`, human `message`, optional additive `hint`, and the structural
-`expected`/`actual` a `--json` consumer reads instead of parsing prose. The
+`expected`/`actual` a `--json` consumer reads instead of parsing prose,
+carried whenever the issue code exposes them structurally (`invalid_value`,
+`too_big`/`too_small`, `invalid_format`, and `invalid_type`'s expected type);
+a code that exposes none keeps prose-only `message` — declared, not silent. The
 human line renders `  <path>: <message> — <hint>` when a hint exists. The line
 shape has ONE owner — core's `refusalLine(issue)`, used by
 `SchemaValidationError.message` and the CLI render alike — and a command prints
@@ -2083,8 +2086,9 @@ verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
   values`. The hint that rides with it depends on the flavor — the remedy
   table below names a brand workspace its org/page surface and a non-brand
   workspace its own home (`identity.links[]`), never a brand surface.
-- **Length refusals name both numbers**: `Too big: 179 > 160 characters`
-  (`expected` = the limit, `actual` = the measured length).
+- **Length refusals on strings name both numbers**: `Too big: 179 > 160 characters`
+  (`expected` = the limit, `actual` = the measured length); array/number origins
+  keep zod's raw message — declared scope (the contract case is the string cap).
 - **A bounded remedy table — no guessing.** Every row keys on the violation
   path plus the actual value — or on the path plus the flavor when the path's
   meaning is flavor-scoped — and names a field the contract already declares:
@@ -2101,8 +2105,11 @@ verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
   workspace carries that hint ONLY for the table's values (the person-slugs
   with a brand counterpart — today only `github` can violate): that path is
   the brand handle matrix (§17.1) and a person's own presence is declared in
-  `identity.links[]` (free-form platform), so a person's refusal never names a
-  brand surface. Any OTHER value on the path keeps the nearest-value
+  `identity.links[]` (free-form platform), so the remedy row never names a
+  brand surface for a person. The did-you-mean channel suggests over the
+  shared enum (D16) and can name brand-scoped values (a typo like `github-og`
+  → `did you mean "github-org"?`) — a declared limit of the bounded table,
+  not a silent one. Any OTHER value on the path keeps the nearest-value
   suggestion — a typo of a valid value (`linkedn`) still gets its
   `did you mean "linkedin"?` — and on the table's values the remedy row takes
   precedence over did-you-mean.

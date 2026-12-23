@@ -64,6 +64,7 @@ import {
   LoadError,
   load,
   SchemaValidationError,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import { EXIT } from "../exit.js";
 import { isJsonMode, line, report, section } from "../output.js";
@@ -777,7 +778,7 @@ export function runAiPolicyExport(args: AiPolicyExportArgs): number {
       return report("export ai-policy", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });
