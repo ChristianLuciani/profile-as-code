@@ -812,6 +812,80 @@ check("conflicting mode flags are a usage error (pass 7, F4)", () => {
   }
 });
 
+check("an allowlist entry can never match a gated surface (pass 8, F1)", () => {
+  // census suppresses before verdict filters by surface — an entry on a
+  // gated surface would de-gate it with --check exiting 0. The rule refuses
+  // it mechanically; a reported-class surface (TUTORIAL) stays legal.
+  const surfaces = [{ file: "README.md", source: "prose\n" }];
+  const tracked = new Set(["README.md"]);
+  const gatedEntry = [
+    { path: "README.md", reason: "r", removalTrigger: "t", matcher: /^README\.md$/, suppressed: 0 },
+  ];
+  let threw = null;
+  try {
+    census(surfaces, gatedEntry, tracked);
+  } catch (error) {
+    threw = error;
+  }
+  assert(threw instanceof GateError, "entry on a gated surface is an E-GATE");
+  assert(String(threw).includes("gated surface"), "the error names the gated surface");
+  const globEntry = [
+    { path: "**", reason: "r", removalTrigger: "t", matcher: /^.*$/, suppressed: 0 },
+  ];
+  let threwGlob = null;
+  try {
+    census(surfaces, globEntry, tracked);
+  } catch (error) {
+    threwGlob = error;
+  }
+  assert(threwGlob instanceof GateError, "a ** glob over gated surfaces is an E-GATE too");
+  const reportedEntry = [
+    {
+      path: "docs/TUTORIAL.md",
+      reason: "r",
+      removalTrigger: "t",
+      matcher: /^docs\/TUTORIAL\.md$/,
+      suppressed: 0,
+    },
+  ];
+  const model = census(surfaces, reportedEntry, tracked);
+  equal(model.findings.length, 0, "a reported-class entry stays legal");
+});
+
+check("a short-delimiter table opens (pass 8, F2)", () => {
+  // marked 18.4.1 — the ground truth this PR's pins cite — accepts :?-+:?
+  // (one or more dashes) per delimiter cell; the old -{3,} refused short
+  // delimiters, so the table never opened and its pipe-less body row escaped
+  // the emoji class silently.
+  const source = ["| Milestone | Estado |", "|-|-|", "M7 | ✅ | done"].join("\n");
+  const { findings } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the body row's emoji is seen");
+  equal(findings[0].line, 3, "the body row");
+  // control: the well-formed delimiter behaves identically
+  const control = scan(
+    "docs/ROADMAP.md",
+    ["| Milestone | Estado |", "|---|---|", "M7 | ✅ | done"].join("\n"),
+  );
+  equal(control.findings.length, 1, "the 3-dash delimiter behaves the same");
+});
+
+check("a span that never closes joins nothing (pass 8, F4)", () => {
+  // Rule 10 allows a citation on the line itself or the one immediately
+  // ABOVE — never below. When the pair's backticks total odd, the span never
+  // closes (CommonMark renders it literal) and the citation below must not
+  // clear the claim; the old join fired on the claim line's odd count alone.
+  const source = ["El issue está cerrado `", "ver #123"].join("\n");
+  const { findings } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the citation below does not clear the claim");
+  equal(findings[0].line, 1, "the claim line");
+  // control: a legitimate wrap (the pair closes the span) still clears
+  const legal = scan(
+    "docs/ROADMAP.md",
+    ["El issue está cerrado. Ver `pasco", "doctor` — 3 checks"].join("\n"),
+  );
+  equal(legal.findings.length, 0, "a closing wrap still clears");
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

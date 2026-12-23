@@ -108,7 +108,8 @@ per-user private repo (`profile-data`), scaffolded from the template
     a pointer to the claim's home (issue, path, or the command that produced the
     reading — `pasco` included). Cita con fecha + sha o genera; no parafrasees el
     tracker. The enforcement's exact semantics are part of this rule and live in
-    the gate's header (`scripts/state-claims/check.mjs`): fenced code blocks are
+    the gate (`scripts/state-claims/check.mjs` — its header plus the code
+    comments that carry each mechanism): fenced code blocks are
     examples, not claims; a `>` paragraph cites its own lines; a citation may wrap
     across a line pair (outside a `>` paragraph — inside one the `>` markers stay
     attached to both lines and the wrapped token breaks, so the citation does not

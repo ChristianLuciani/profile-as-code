@@ -36,8 +36,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   --report  findings are WARN and the exit is 0. Default — except unclosed
  *             blocks and a malformed allowlist, which fail closed in BOTH
  *             modes (pass 4, F8).
- *   --check   findings are errors, exit 1. For the four live surfaces (#535
- *             cleaned them) and for any repro of a new claim.
+ *   --check   findings are errors, exit 1. For the three live surfaces
+ *             (README, ROADMAP, USER-GUIDE — #535 cleaned them; TUTORIAL is
+ *             reported-class with a declared allowlist entry, pass 8 F1) and
+ *             for any repro of a new claim. An allowlist entry can NEVER
+ *             match a gated surface: census refuses it with E-GATE before
+ *             suppressing anything — a gated surface is suppressed by
+ *             nothing, and a surface that needs an entry leaves the gated
+ *             class first (pass 8, F1).
  *
  * The scanned corpus, declared and not silent (PR #559 review F9): tracked
  * `README.md`, `AGENTS.md` and `docs/**`. The per-package READMEs under
@@ -101,7 +107,12 @@ const SCOPE_EXCLUDE = ["CHANGELOG.md", "docs/research/"];
  *  REPORTS: a gate that fails CI for prose it did not clean pushes people to
  *  delete the figure instead of citing it — the same reason `stale` only
  *  warns upstream. */
-const CHECK_SURFACES = ["README.md", "docs/ROADMAP.md", "docs/USER-GUIDE.md", "docs/TUTORIAL.md"];
+// Pass 8, F1: THREE gated surfaces — TUTORIAL left the gated class (it carries
+// a declared allowlist entry, and an entry must never point at a gated surface:
+// census suppresses before verdict filters by surface, so an entry on a gated
+// surface would de-gate it silently). A surface that needs an entry is
+// reported-class first, gated never.
+const CHECK_SURFACES = ["README.md", "docs/ROADMAP.md", "docs/USER-GUIDE.md"];
 const ALLOWLIST_REL = "scripts/state-claims/allowlist.json";
 
 /** The status vocabulary: words that assert state wherever they appear. The
@@ -252,8 +263,12 @@ const FENCE_SHAPED = /^ {0,3}(`{3,}|~{3,})/;
 
 /** A GFM table delimiter row — ONE home (pass 4, F9): the table pre-pass and
  *  the header-row skip share this literal, so a future edit cannot diverge
- *  them silently. */
-const DELIM = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+ *  them silently. Pass 8, F2: one or more dashes per cell (`-+`), mirroring
+ *  marked 18.4.1 — the ground truth this PR's own pins cite — which accepts
+ *  `:?-+:?`; the old `-{3,}` refused short delimiters, so such a table never
+ *  opened and its pipe-less body rows escaped the emoji class silently
+ *  (measured at `86a2c28`: zero short-delimiter rows in the corpus). */
+const DELIM = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
 /** Cell count of a table line (pass 7, F1) — declared subset: unescaped
  *  pipes only; a leading/trailing pipe does not open or close a cell. */
@@ -351,8 +366,17 @@ export function scanSurface(file, source, tracked) {
     // backticks.
     const ticks = (raw.match(/`/g) ?? []).length;
     const nextStripped = i + 1 < lines.length ? lines[i + 1].replace(/^(\s*>\s?)+/, "") : "";
+    const nextTicks = i + 1 < lines.length ? (lines[i + 1].match(/`/g) ?? []).length : 0;
+    // Pass 8, F4: the join requires the span to CLOSE within the pair — an
+    // even total backtick count. When the span never closes (odd total),
+    // CommonMark renders the backtick as literal and the citation on the
+    // line below is NOT a wrap of this line's span — rule 10 allows a
+    // citation on the line itself or the one immediately ABOVE, never below.
     const logical =
-      ticks % 2 === 1 && i + 1 < lines.length && fenceOpen(nextStripped) === null
+      ticks % 2 === 1 &&
+      nextTicks % 2 === 1 &&
+      i + 1 < lines.length &&
+      fenceOpen(nextStripped) === null
         ? [`${raw}${lines[i + 1]}`, `${raw} ${lines[i + 1]}`]
         : [raw];
 
@@ -461,6 +485,7 @@ export function scanSurface(file, source, tracked) {
     // opens a fence, its backticks open a block, not an inline span.
     const above =
       aboveTicks % 2 === 1 &&
+      ticks % 2 === 1 &&
       i > 0 &&
       fenceOpen(quoteStripped) === null &&
       // Pass 7, F2: the join only crosses between two PROSE lines — the above
@@ -580,6 +605,20 @@ export function loadAllowlist(root) {
 
 /** The gate's model: every finding, minus what the allowlist declares. */
 export function census(surfaces, entries, tracked) {
+  // Pass 8, F1: an allowlist entry must NEVER match a gated surface — census
+  // suppresses before verdict filters by surface, so an entry pointing at a
+  // gated surface (or a `**` glob over all of them) would de-gate it with
+  // --check exiting 0. Gated surfaces are suppressed by nothing; a surface
+  // that needs an entry leaves CHECK_SURFACES (reported class) first.
+  for (const entry of entries) {
+    for (const gated of CHECK_SURFACES) {
+      if (entry.matcher.test(gated)) {
+        throw new GateError(
+          `${ALLOWLIST_REL}: entry ${JSON.stringify(entry.path)} matches gated surface ${JSON.stringify(gated)} — a gated surface cannot be suppressed; move the surface out of CHECK_SURFACES (reported class) or drop the entry`,
+        );
+      }
+    }
+  }
   const findings = [];
   const unclosed = [];
   for (const { file, source } of surfaces) {
