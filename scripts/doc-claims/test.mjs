@@ -282,7 +282,15 @@ function voidPassCase() {
     );
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   };
-  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  // Bounded like every other spawnSync in this file (pass 6, F2): a hung git
+  // fails as itself instead of hanging the self-test until the job timeout.
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    });
   const problems = [];
   try {
     cpSync(path.join(source, "tree"), repo, { recursive: true });

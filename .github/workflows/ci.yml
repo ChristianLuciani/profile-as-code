@@ -166,12 +166,11 @@ jobs:
       # loud ("the gate cannot catch it"), and the same defect shipped twice
       # (#505, #531). The site barrier cannot close it: that gate reads the
       # surfaces the PAGE publishes and runs after the workspace is built. This
-      # one reads every live document, before install. The two rules it
-      # enforces, the boundary of what counts as a version, and the dated-record
-      # classes all live in ONE home — the header of
-      # `scripts/doc-claims/check.mjs`; this comment cites that home, not
-      # re-declares it, so the two cannot drift (PR #595 review pass 3, F5;
-      # pass 4, F4; pass 5, F2). Zero deps, so it runs before `pnpm install`;
+      # one reads every live document, before install. Homes cited, not
+      # re-declared: what counts as a version (the R2 boundary) lives in the
+      # header of `scripts/doc-claims/check.mjs` (pass 3, F5); the rule
+      # summaries live in `docs/ci-cd.md` §CI, the runbook home for step
+      # descriptions (pass 6, F1). Zero deps, so it runs before `pnpm install`;
       # the fixture self-test proves every refusal first and pins the
       # enumerations — its own header declares the pins (pass 5, F3).
       - name: Live documentation version claims (offline, self-tested, #594)

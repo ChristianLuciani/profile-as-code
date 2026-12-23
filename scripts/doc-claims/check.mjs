@@ -48,7 +48,10 @@
  * common prose position, and including the `@`-attached install form
  * (`pasco@0.5.0`, `profile-as-code/cli@0.5.0`: a version a reader copies into
  * a command is a claim, the #505/#531 class) — while a dotted quad (`1.2.3.4`),
- * a path segment or a section number (`§2.2.1`) is not. The fully-scoped
+ * a path segment or a §-prefixed section number (`§2.2.1`) is not. Declared
+ * residual (pass 6, F3): a §-less dotted triple in prose (`section 2.2.1`) or
+ * one carrying a file extension (`0.6.0.tgz`) still matches — fail-closed,
+ * and the surface's `allow` form is the declared escape. The fully-scoped
  * canonical claim `@profile-as-code/<pkg>@X.Y.Z` is R1's, stripped before this
  * scan, so it is never reported twice. A bare version that is legitimately NOT
  * the CLI's (a Node engine requirement, a third-party example) is not silently
@@ -75,7 +78,11 @@
  * suppresses nothing warns (`W-REGISTRY-UNUSED`) so the registry cannot rot
  * silently. That registry is the point of the gate: it turns the implicit "we
  * know those are history" into reviewable data, and a reviewer can challenge an
- * entry.
+ * entry. Declared residual (pass 6, F4): the records exemption is FILE-wide by
+ * design — the entry's reason + trigger is the reviewable control over what may
+ * live in the file, and a live current-version claim added to a records file is
+ * suppressed until the entry is removed (the warn fires only while the entry
+ * suppresses nothing).
  *
  * Zero dependencies, `node >=22` — runs on a fresh checkout before any install.
  * A file or a registry shape the gate cannot read is an explicit failure
@@ -163,8 +170,9 @@ const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
  * alone or attached to a name with `@` (`pasco@0.5.0` — an install form a
  * reader copies, PR #595 review pass 3 F2). Anchored on both sides so a path
- * segment, a dotted quad or a section number (`§2.2.1`) is not mistaken for
- * one. The right boundary is `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a
+ * segment, a dotted quad or a §-prefixed section number (`§2.2.1`) is not
+ * mistaken for one (a §-less dotted triple or an extension-carrying form still
+ * matches — declared residual, pass 6 F3; see the header). The right boundary is `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a
  * sentence-final period is prose punctuation, not part of the version, so
  * `... is 0.5.0.` MUST match (PR #595 review F1 — the old class silently
  * passed the most common prose position), while a dotted quad (`1.2.3.4`)
