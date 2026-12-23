@@ -172,15 +172,15 @@ jobs:
       # on-ramp may not state a version other than the shipping one. The
       # boundary of what counts as a version lives in ONE home — the header of
       # `scripts/doc-claims/check.mjs`; this comment cites it, not re-declares
-      # it, so the two cannot drift (PR #595 review pass 3, F5). Dated
-      # records are out BY CLASS (AGENTS rule 8: `CHANGELOG.md`,
-      # `docs/research/`; `docs/build/` is per-FILE, never by class) and, inside
-      # the corpus, by a `registry.json` entry carrying a reason and a removal
-      # TRIGGER — one FILE at a time, never by phrase. Zero deps, so it runs
-      # before `pnpm install`;
+      # it, so the two cannot drift (PR #595 review pass 3, F5). Dated records
+      # are out by class and, inside the corpus, by registry entry — declared in
+      # the same header home, cited not re-declared (pass 4, F4). Zero deps, so
+      # it runs before `pnpm install`;
       # the fixture self-test proves every refusal first, runs one tree through
       # the NO-INDEX fallback (the enumeration a review caught skipping the class
-      # filter), and closes with the git-index enumeration against this repo.
+      # filter), pins a symlink cycle and the corpus agreement with link-check
+      # (drift guard), and closes with the git-index enumeration against this
+      # repo.
       - name: Live documentation version claims (offline, self-tested, #594)
         run: |
           node scripts/doc-claims/test.mjs
