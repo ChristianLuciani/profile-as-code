@@ -138,7 +138,10 @@ const GEN_CLOSE = /^\s*<!--\s*\/gen\s*-->\s*$/;
 const PROVENANCE = [
   /\[[^\]]*\]\([^)]*#\d+\)/, // a Markdown link to an issue/PR
   /(^|[\s([*_`>])#\d+\b/, // an issue/PR reference, with or without markup around it
-  /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b[^`]*`/i, // the command that produced it (`pasco` included — pass 2 F3)
+  // The command that produced the reading (`pasco` included — pass 2 F3).
+  // Pass 5, F2: at least one argument character after the name — a bare
+  // command word (`ls`) produces no reading and clears nothing.
+  /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b\s+\S[^`]*`/i,
 ];
 
 /** A backticked path token, extracted and then checked against the TRACKED set
@@ -180,7 +183,25 @@ function blockquoteCites(lines, index, tracked) {
   while (start > 0 && /^\s*>/.test(lines[start - 1])) start -= 1;
   let end = index;
   while (end + 1 < lines.length && /^\s*>/.test(lines[end + 1])) end += 1;
-  const block = lines.slice(start, end + 1).join("\n");
+  // Pass 5, F3: citations inside a fenced example within the quote do not
+  // clear the paragraph — track fences over the block (markers stripped) and
+  // build the citation pool from prose lines only.
+  const pool = [];
+  let fence = null;
+  for (let i = start; i <= end; i++) {
+    const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
+    if (fence === null) {
+      const opened = fenceOpen(stripped);
+      if (opened !== null) {
+        fence = opened;
+        continue;
+      }
+      pool.push(lines[i]);
+    } else if (fenceClose(stripped, fence)) {
+      fence = null;
+    }
+  }
+  const block = pool.join("\n");
   return ANCHOR.test(block) || hasProvenance(block, tracked);
 }
 
@@ -228,6 +249,7 @@ export function scanSurface(file, source, tracked) {
   // followed by a delimiter row and continues while lines carry pipes; the
   // leading pipe is optional in GFM, so body rows without it are rows too.
   const tableRow = new Array(lines.length).fill(false);
+  const headerRow = new Array(lines.length).fill(false);
   let inTable = false;
   for (let i = 0; i < lines.length; i++) {
     const hasPipe = lines[i].includes("|");
@@ -236,6 +258,7 @@ export function scanSurface(file, source, tracked) {
       if (hasPipe && next.includes("|") && DELIM.test(next)) {
         inTable = true;
         tableRow[i] = true;
+        headerRow[i] = true; // the row that opens the table IS the GFM header
       }
     } else if (hasPipe) {
       tableRow[i] = true;
@@ -253,6 +276,11 @@ export function scanSurface(file, source, tracked) {
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
+    // Pass 4, F5: the `>` marker is stripped for fence detection (see the
+    // fence tracking below); computed here too because the wrap joins must
+    // not cross a fence boundary (pass 5, F4).
+    const quoteStripped = raw.replace(/^(\s*>\s?)+/, "");
+    const inQuote = quoteStripped !== raw;
     // A markdown inline span may wrap: an unbalanced backtick count means the
     // citation continues below, so the logical line is the joined pair.
     // CommonMark renders the line ending inside a code span as a SPACE, but a
@@ -261,10 +289,14 @@ export function scanSurface(file, source, tracked) {
     // turned a wrapped command `pasco`/`doctor` into "pascodoctor", which the
     // command pattern's \b refused — a false positive on a legal citation;
     // pass 2 F7: the space join alone would break a path whose closing
-    // backtick wraps to the next line).
+    // backtick wraps to the next line). Pass 5, F4: the join never crosses a
+    // block boundary — if the next line opens a fence, the inline span dies
+    // there per CommonMark and no join may complete a token with the fence's
+    // backticks.
     const ticks = (raw.match(/`/g) ?? []).length;
+    const nextStripped = i + 1 < lines.length ? lines[i + 1].replace(/^(\s*>\s?)+/, "") : "";
     const logical =
-      ticks % 2 === 1 && i + 1 < lines.length
+      ticks % 2 === 1 && i + 1 < lines.length && fenceOpen(nextStripped) === null
         ? [`${raw}${lines[i + 1]}`, `${raw} ${lines[i + 1]}`]
         : [raw];
 
@@ -277,12 +309,10 @@ export function scanSurface(file, source, tracked) {
     }
     inGen = genOpenAt !== null;
 
-    // Pass 4, F5: fence tracking sees blockquote containers — the `>` marker
-    // is stripped for open/close detection, and a fence opened inside a quote
-    // ends when the quote ends (CommonMark: the fence cannot continue outside
-    // its container), so prose after the quote is scanned, not swallowed.
-    const quoteStripped = raw.replace(/^(\s*>\s?)+/, "");
-    const inQuote = quoteStripped !== raw;
+    // Pass 4, F5: fence tracking sees blockquote containers — a fence opened
+    // inside a quote ends when the quote ends (CommonMark: the fence cannot
+    // continue outside its container), so prose after the quote is scanned,
+    // not swallowed. (quoteStripped / inQuote computed at the top of the loop.)
     if (fence === null) {
       const opened = fenceOpen(quoteStripped);
       if (opened !== null) {
@@ -312,9 +342,12 @@ export function scanSurface(file, source, tracked) {
     // PR #559 review pass 2 F1: the pass-1 fix anchored the separator but left
     // the current-line condition as "any pipe", so a status table's last body
     // row stayed invisible whenever a divider followed the table).
-    const next = i + 1 < lines.length ? lines[i + 1] : "";
-    const separatorBelow = /\|/.test(raw) && /\|/.test(next) && DELIM.test(next);
-    if (separatorBelow) continue;
+    // Pass 5, F1: the header decision lives in ONE place — the pre-pass marks
+    // the row that opens each table as the GFM header. A body row above a
+    // mid-table delimiter-looking line is a body row per GFM, and its claim
+    // is seen (the old separatorBelow re-derived the predicate more broadly
+    // in the loop and hid it — the two copies had already diverged once).
+    if (headerRow[i]) continue;
     if (!isClaim(raw, tableRow[i])) continue;
     if (logical.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
     // The line above, joined the same way when its citation wraps into this
@@ -322,8 +355,12 @@ export function scanSurface(file, source, tracked) {
     // BELOW the claim word was a false positive).
     const aboveRaw = i > 0 ? lines[i - 1] : "";
     const aboveTicks = (aboveRaw.match(/`/g) ?? []).length;
+    // Pass 5, F4: the above-join also stops at a block boundary — if this line
+    // opens a fence, its backticks open a block, not an inline span.
     const above =
-      aboveTicks % 2 === 1 && i > 0 ? [`${aboveRaw}${raw}`, `${aboveRaw} ${raw}`] : [aboveRaw];
+      aboveTicks % 2 === 1 && i > 0 && fenceOpen(quoteStripped) === null
+        ? [`${aboveRaw}${raw}`, `${aboveRaw} ${raw}`]
+        : [aboveRaw];
     if (above.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
     if (/^\s*>/.test(raw) && blockquoteCites(lines, i, tracked)) continue;
 

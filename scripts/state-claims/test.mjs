@@ -591,6 +591,85 @@ check("allowlist globs follow glob semantics (pass 4, F7)", () => {
   }
 });
 
+check("a body row above a mid-table delimiter is seen (pass 5, F1)", () => {
+  // Per GFM a table has one delimiter row (after the header); a second
+  // delimiter-looking line mid-table is a body row, so the claim above it
+  // must be seen. The old separatorBelow re-derived the predicate more
+  // broadly in the loop than in the pre-pass and hid it.
+  const source = [
+    "| Milestone | Estado |",
+    "|---|---|",
+    "| M7 | cerrado |",
+    "|---|---|",
+    "| M8 | cerrado |",
+  ].join("\n");
+  const { findings } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 2, "both body rows seen");
+  equal(findings[0].line, 3, "the body row above the mid-table delimiter");
+  equal(findings[1].line, 5, "the last body row");
+  equal(
+    scan("docs/ROADMAP.md", ["| Issue | Qué |", "|---|---|"].join("\n")).findings.length,
+    0,
+    "header still skipped",
+  );
+});
+
+check("a bare command word clears nothing (pass 5, F2)", () => {
+  equal(
+    scan("docs/ROADMAP.md", "The milestone is cerrado `ls`.").findings.length,
+    1,
+    "bare ls refused",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "The milestone is cerrado `git`.").findings.length,
+    1,
+    "bare git refused",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "24 files `ls packages/core/tests/*.test.ts | wc -l` cerrado").findings
+      .length,
+    0,
+    "command with args still clears",
+  );
+});
+
+check("a citation inside a quoted fence does not clear the paragraph (pass 5, F3)", () => {
+  const source = ["> ```md", "> `docs/ROADMAP.md`", "> ```", "> El milestone está cerrado."].join(
+    "\n",
+  );
+  equal(
+    scan("docs/ROADMAP.md", source).findings.length,
+    1,
+    "claim seen: the fence citation does not clear it",
+  );
+  const control = ["> `docs/ROADMAP.md`", "> El milestone está cerrado."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", control).findings.length,
+    0,
+    "prose citation in the quote still clears",
+  );
+});
+
+check("the wrap join does not cross a fence boundary (pass 5, F4)", () => {
+  // The claim line ends with an odd backtick and the next line opens a fence:
+  // per CommonMark the inline span dies at the block boundary, so the join
+  // must not complete a path token with the fence's backticks.
+  const source = ["El milestone está cerrado. Ver `docs/", "```md", "ROADMAP.md`", "```"].join(
+    "\n",
+  );
+  equal(
+    scan("docs/ROADMAP.md", source).findings.length,
+    1,
+    "the claim is seen: no join across the fence opening",
+  );
+  const control = ["El milestone está cerrado. Ver `docs/", "ROADMAP.md` y sigue."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", control).findings.length,
+    0,
+    "legal wrap inside the paragraph still clears",
+  );
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);
