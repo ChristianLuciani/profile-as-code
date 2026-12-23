@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "contains": ["E-DOC-CLAIM-MALFORMED", "docs/GUIDE.md:1", "FAIL — 1 finding(s) in 1 file(s)"],
+  "tree_files": 2
+}
