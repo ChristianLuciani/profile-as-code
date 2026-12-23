@@ -28,9 +28,10 @@
  *     passes untouched (`pass-dated-record-class`);
  *   - a claim naming a package no manifest declares fails closed
  *     (`fail-unknown-package`), and so does one whose package name falls
- *     outside the old `[a-z0-9-]` class — npm allows `.`/`_`/`~`, and the
- *     widened class leaves no canonical-shaped token that matches neither
- *     CLAIM nor MALFORMED (`fail-unknown-package-name-class`, pass 10 F1);
+ *     outside the old `[a-z0-9-]` class — npm allows `.`/`_`/`~`, and
+ *     MALFORMED's `[^@\s]+` name net (pass 14 F1) leaves no canonical-shaped
+ *     token matching neither CLAIM nor MALFORMED
+ *     (`fail-unknown-package-name-class`, pass 10 F1 + pass 14 F1);
  *   - a registry entry without a removal trigger is refused, and so is one that
  *     names a path outside the corpus — a record entry there would verify
  *     nothing (`fail-registry-invalid`, `fail-registry-record-out-of-scope`);

@@ -228,15 +228,19 @@ const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "covera
  *  F2: the prerelease/build suffix may not END in a dot — the old class
  *  swallowed a sentence-final period (`0.6.0-beta.` captured with the dot
  *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. Pass 10,
- *  F1: the package-name class mirrors npm's grammar (dots, underscores and
- *  tildes are valid in names); the narrower `[a-z0-9-]+` let a
+ *  F1: the package-name class covers the common npm grammar (dots,
+ *  underscores and tildes are valid in names); the narrower `[a-z0-9-]+` let a
  *  canonical-shaped token whose name fell outside it match NEITHER CLAIM
  *  nor MALFORMED — silent corpus-wide, against the fail-closed promise.
  *  Pass 11, F4: the class also admits UPPERCASE (legacy npm names carry
  *  it) — an uppercase-named token now matches CLAIM and fails UNKNOWN
  *  (fail-closed) instead of matching neither regex silently; npm forbids
  *  uppercase in NEW names, so the live risk was ~0, but the boundary is now
- *  declared here rather than ambiguous. */
+ *  declared here rather than ambiguous. Pass 14, F1: CLAIM's class defines
+ *  what the gate can RESOLVE to a manifest — it is not claimed to enumerate
+ *  npm's full grammar; MALFORMED's `[^@\s]+` net (below) catches every
+ *  canonical-shaped token CLAIM cannot read whole, so no absolute
+ *  completeness claim is made here. */
 const CLAIM =
   /@profile-as-code\/([a-zA-Z0-9._~-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
@@ -245,9 +249,15 @@ const CLAIM =
  *  then a DOT — so dist-tags stay out of scope twice over (`@latest` has no
  *  digit; `@2fa` has no dot after the digits) while `v0.5.0.1`, `0.6` and
  *  `0.6.0beta` are all caught. Runs on the line AFTER well-formed claims
- *  were stripped, so it sees only what CLAIM could not read whole. Its name
- *  class mirrors CLAIM's (pass 10, F1; pass 11, F4 uppercase). */
-const MALFORMED = /@profile-as-code\/[a-zA-Z0-9._~-]+@v?\d+\.[^\s`]*/g;
+ *  were stripped, so it sees only what CLAIM could not read whole. Pass 14,
+ *  F1: the name net is `[^@\s]+` — ANY canonical-shaped token CLAIM cannot
+ *  read whole (a name carrying `!`, `*`, `'`, `(`, `)`, … — characters
+ *  validate-npm-package-name's URL-friendly check leaves unescaped) falls
+ *  into at least one net, so the fail-closed promise holds absolutely; dist-
+ *  tags stay out twice over (they require `@v?\d+\.`). CLAIM's narrower
+ *  class defines what the gate can RESOLVE to a manifest; everything else
+ *  canonical-shaped is refused here, never silent. */
+const MALFORMED = /@profile-as-code\/[^@\s]+@v?\d+\.[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
