@@ -91,7 +91,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { listMarkdown } from "../link-check/check.mjs";
-import { check, corpus, isDatedRecord } from "./check.mjs";
+import { check, corpus, DATED_RECORD, isDatedRecord } from "./check.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(here, "fixtures");
@@ -453,6 +453,62 @@ function driftGuardCase() {
 }
 
 driftGuardCase();
+
+/**
+ * Pass 8, F3: the by-class exemption list is the gate's largest fail-open
+ * surface, and the drift guard subtracts it from BOTH corpora — an edit to
+ * DATED_RECORD moved both sides together and the guard stayed green. Pin the
+ * list's CONTENT here, so any edit fails this suite until the pin is
+ * deliberately updated (the header's promise — "any future edit to either
+ * gate's scope … fails here" — becomes true for the class list too).
+ */
+{
+  const problems = [];
+  const expected = ["^CHANGELOG\\.md$", "^docs\\/research\\/"];
+  const actual = DATED_RECORD.map((pattern) => pattern.source);
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    problems.push(`DATED_RECORD drifted: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+  }
+  if (DATED_RECORD.length !== 2)
+    problems.push(`DATED_RECORD has ${DATED_RECORD.length} patterns, expected 2`);
+  // and the class filter actually excludes exactly those shapes from the corpus
+  const root = path.resolve(here, "..", "..");
+  const corpusFiles = corpus(root, true);
+  for (const file of corpusFiles) {
+    if (isDatedRecord(file)) problems.push(`corpus() carries a dated record: ${file}`);
+  }
+  if (!corpusFiles.includes("README.md")) problems.push("corpus() lost README.md");
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL dated-class pin: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   dated-class pin (DATED_RECORD content + corpus exclusion)");
+  }
+}
+
+/**
+ * Pass 8, F5: `--root` without `--registry` is refused — it would scan the
+ * foreign tree against THIS repo's registry (anchored next to the script).
+ */
+{
+  const dir = mkdtempSync(path.join(tmpdir(), "doc-claims-rootonly-"));
+  try {
+    const result = spawnSync(process.execPath, [checkPath, "--root", dir], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    if (result.status !== 1 || !output.includes("E-GATE") || !output.includes("--registry")) {
+      failed += 1;
+      console.error(`FAIL --root without --registry: exit ${result.status}, output: ${output}`);
+    } else {
+      console.log("ok   --root without --registry is refused (E-GATE)");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * The production case: the no-`--root` run reads the git INDEX and the

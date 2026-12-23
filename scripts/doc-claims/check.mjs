@@ -120,6 +120,11 @@
  * Usage:
  *   node scripts/doc-claims/check.mjs [--root <dir>] [--registry <file>] [--walk]
  *
+ * `--registry` defaults to the registry anchored NEXT TO THIS SCRIPT (this
+ * repo's), never to `<dir>` — so `--root` without `--registry` is refused
+ * (pass 8, F5): scanning a foreign tree against this repo's exemptions would
+ * be silent. Pass `--registry` explicitly for any foreign tree.
+ *
  * The enumeration is the git index by default (the census is a function of the
  * commit, `scripts/link-check` #442); `--walk` forces the filesystem walk, and
  * the walk is also the fallback when there is no index to read OR the index
@@ -186,7 +191,7 @@ const SCOPE = [
  *  ONE home, the header above (which classes the contract names, and why
  *  `docs/build/` is per-FILE, never by class); this const only lists the
  *  patterns (PR #595 review pass 4, F4). */
-const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
+export const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 
 /** Directories never descended into: VCS, installs, build output, worktrees. */
 const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
@@ -197,16 +202,23 @@ const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "covera
  *  verifies only a version it reads WHOLE, never a prefix, so a dotted quad
  *  (`@…@0.6.0.1`) or attached garbage (`@…@0.6.0beta`) is not parsed as the
  *  `0.6.0` claim and verified against the wrong version. What remains is
- *  caught by MALFORMED below, fail-closed. */
+ *  caught by MALFORMED below, fail-closed. Pass 8, F1: an optional `v`
+ *  prefix is part of the claim (`@…@v0.5.0` — this repo's own tag form,
+ *  README:36) and is stripped by the capture group, so the comparison uses
+ *  the bare version; without it the v-form was invisible corpus-wide. Pass 8,
+ *  F2: the prerelease/build suffix may not END in a dot — the old class
+ *  swallowed a sentence-final period (`0.6.0-beta.` captured with the dot
+ *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. */
 const CLAIM =
-  /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+  /@profile-as-code\/([a-z0-9-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
-/** A canonical-shaped token that starts like a version but is not a
- *  well-formed claim (pass 7, F2): digit-anchored so dist-tags (`@latest`)
- *  stay out of scope — they resolve at install time and can never go stale.
- *  Runs on the line AFTER well-formed claims were stripped, so it sees only
- *  what CLAIM could not read whole. */
-const MALFORMED = /@profile-as-code\/[a-z0-9-]+@\d[^\s`]*/g;
+/** A canonical-shaped token that starts like a dotted version but is not a
+ *  well-formed claim (pass 7, F2; pass 8, F1 anchor): optional `v`, digits,
+ *  then a DOT — so dist-tags stay out of scope twice over (`@latest` has no
+ *  digit; `@2fa` has no dot after the digits) while `v0.5.0.1`, `0.6` and
+ *  `0.6.0beta` are all caught. Runs on the line AFTER well-formed claims
+ *  were stripped, so it sees only what CLAIM could not read whole. */
+const MALFORMED = /@profile-as-code\/[a-z0-9-]+@v?\d+\.[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
@@ -227,7 +239,7 @@ const MALFORMED = /@profile-as-code\/[a-z0-9-]+@\d[^\s`]*/g;
  * hyphenated section reference (`section-2.2.1`); declared residual, see the
  * header.
  */
-const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
 /** Registry keys per list: anything else is a typo the gate refuses to read past. */
 const ENTRY_KEYS = {
@@ -707,6 +719,8 @@ export function check(options = {}) {
 
 function parseArgs(argv) {
   const options = { root: undefined, registryPath: DEFAULT_REGISTRY, walk: false };
+  let rootSeen = false;
+  let registrySeen = false;
   const flags = new Map([
     ["--root", "root"],
     ["--registry", "registryPath"],
@@ -728,7 +742,19 @@ function parseArgs(argv) {
       throw new GateError(`${flag} needs a value`);
     }
     options[key] = value;
+    if (key === "root") rootSeen = true;
+    if (key === "registryPath") registrySeen = true;
     index += 1;
+  }
+  // Pass 8, F5: --root without --registry would scan <dir> against THIS
+  // repo's registry (DEFAULT_REGISTRY is anchored next to the script, not in
+  // <dir>) — on a foreign tree that happens to contain the same paths, this
+  // repo's exemptions would apply silently. Refuse it; the usage line
+  // declares the anchor.
+  if (rootSeen && !registrySeen) {
+    throw new GateError(
+      "--root without --registry would scan that tree against this repo's registry (anchored next to the script, not in <dir>) — pass --registry explicitly (usage: check.mjs [--root <dir>] [--registry <file>] [--walk])",
+    );
   }
   return options;
 }
