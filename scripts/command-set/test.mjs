@@ -3,9 +3,12 @@
  * Self-test for the CLI command-set gate.
  *
  * The invariant is a contract — a command the release ships must be on the page
- * and on both on-ramps, and no surface may advertise a command nobody ships — so
- * the gate proves every refusal before it judges a PR, the mould its sibling
- * gates (`link-check`, `agnostic-check`, `doc-claims`) already follow. Each case
+ * and on both on-ramps, and no surface may advertise a `pasco <verb>` invocation
+ * of a command nobody ships (pass 2, F2: the invariant holds for the
+ * `pasco`-prefixed spelling only — bare tokens are R1 documentation and are
+ * invisible to R2, a declared residual in the gate header) — so the gate proves
+ * every refusal before it judges a PR, the mould its sibling gates
+ * (`link-check`, `agnostic-check`, `doc-claims`) already follow. Each case
  * builds a throwaway workspace and, where the CLI path matters, runs the REAL
  * entry point so argument parsing and the exit code are exercised too.
  *
@@ -20,14 +23,23 @@
  *   - a surface INVOKING a command nobody ships is refused with its line
  *     (`fail-stale-invocation`) — the direction that was missing entirely, and
  *     the one a rename leaves behind;
+ *   - a dead declared alias or multi-word form is refused (`fail-stale-alias`,
+ *     `fail-stale-multiword`) — a spelling dies with its file;
+ *   - a token is element-exact, never a substring (`fail-substring-token`), and
+ *     the LONGEST shipped form wins (`pass-longest-form-wins`, pass 2 F1:
+ *     `export ai-policy` documents itself, not `export`);
+ *   - a dispatcher form without its own file resolves while its file ships and
+ *     dies with it (`pass-dispatcher-form`, `fail-dispatcher-form-stale`,
+ *     pass 2 F1: `release plan` lives in presence.ts);
  *   - prose that merely mentions the binary is NOT an invocation: a fenced shell
  *     comment (`# every pasco on PATH`) and a flag (`pasco --help`) pass, while a
  *     fenced `$ pasco ghost` is still refused (`pass-prose-is-not-an-invocation`)
  *     — which is why the rule ships with an empty exception list, not a guess;
+ *   - list separators split one span into several commands (`pass-separator-list`);
  *   - an exempt artifact (`robots`) needs no surface token (`pass-exempt`);
  *   - a workspace with no `packages/cli` skips instead of inventing a rule
  *     (`pass-no-cli`), while a CLI package whose commands directory cannot be
- *     read is an explicit `E-GATE`, never a silent pass (`fail-unreadable`).
+ *     read is an explicit `E-COMMAND-SET`, never a silent pass (`fail-unreadable`).
  *
  * The last case runs the gate against THIS repository, so an accidental
  * exemption or a broken extractor cannot pass in a temp directory while the real
@@ -154,11 +166,14 @@ test("fail-stale-alias", () => {
 
 test("fail-stale-multiword", () => {
   withFixture(
-    { commands: ["audit", "export"], page: ["audit", "export"], readme: [], guide: [] },
+    { commands: ["audit", "export"], page: ["audit", "export ai-policy"], readme: [], guide: [] },
     (root) => {
-      // #597 F2: `pasco export profile` is ONE command, not `export` + an
-      // argument — with `export-profile` gone, the invocation must be refused.
-      const text = "`audit`, `export`, y `pasco export profile`\n";
+      // #597 F2 (model updated pass 2 F1): `pasco export profile` is ONE
+      // command, not `export` + an argument — with `export-profile` gone, the
+      // invocation must be refused. The `export` file ships `export ai-policy`
+      // (standalone `export` is a usage error, index.ts:1606-1624), so the
+      // surfaces document that form and stay clean on R1.
+      const text = "`audit`, `export ai-policy`, y `pasco export profile`\n";
       for (const file of ["README.md", "docs/USER-GUIDE.md"]) {
         writeFileSync(path.join(root, file), text);
       }
@@ -168,6 +183,76 @@ test("fail-stale-multiword", () => {
         violations.every((violation) => /export profile/.test(violation)),
         "the multi-word form was not the one refused",
       );
+    },
+  );
+});
+
+test("pass-longest-form-wins", () => {
+  withFixture(
+    {
+      commands: ["audit", "export"],
+      page: ["audit", "export ai-policy"],
+      readme: ["audit", "export ai-policy"],
+      guide: ["audit", "export ai-policy"],
+    },
+    (root) => {
+      // Pass 2, F1: the token `export ai-policy` documents `export ai-policy`,
+      // never its first word — standalone `export` is not even a shipped form
+      // (usage error alone), so no surface may lean on it. Green here means
+      // R1 found every shipped form documented AND no phantom `export`.
+      const violations = commandSetViolations(root);
+      assert(violations.length === 0, `expected no violation: ${JSON.stringify(violations)}`);
+      // and the inverse: a surface carrying ONLY the first word is refused
+      writeFileSync(path.join(root, "README.md"), "`audit`, `export`\n");
+      const after = commandSetViolations(root);
+      assert(
+        after.some(
+          (violation) => /export ai-policy/.test(violation) && /README\.md/.test(violation),
+        ),
+        `the first word did not stop documenting the form: ${JSON.stringify(after)}`,
+      );
+    },
+  );
+});
+
+test("pass-dispatcher-form", () => {
+  withFixture(
+    {
+      commands: ["audit", "presence"],
+      page: ["audit", "presence", "release plan"],
+      readme: ["audit", "presence", "release plan"],
+      guide: ["audit", "presence", "release plan"],
+    },
+    (root) => {
+      // Pass 2, F1: presence.ts dispatches BOTH `presence` and `release plan`
+      // (index.ts:1453) — the landmine case: a surface invoking
+      // `pasco release plan --json` must resolve, not be refused as UNKNOWN.
+      writeFileSync(
+        path.join(root, "README.md"),
+        "`audit`, `presence`, `release plan`, y `pasco release plan --json`\n",
+      );
+      const violations = commandSetViolations(root);
+      assert(violations.length === 0, `expected no violation: ${JSON.stringify(violations)}`);
+    },
+  );
+});
+
+test("fail-dispatcher-form-stale", () => {
+  withFixture(
+    {
+      commands: ["audit"],
+      page: ["audit"],
+      readme: ["audit"],
+      guide: ["audit"],
+    },
+    (root) => {
+      // Pass 2, F1: with presence.ts gone, `release plan` is not shipped — the
+      // invocation is refused (the form dies with its file, like the aliases).
+      writeFileSync(path.join(root, "README.md"), "`audit`, y `pasco release plan`\n");
+      const violations = commandSetViolations(root);
+      assert(violations.length === 1, `expected 1 violation: ${JSON.stringify(violations)}`);
+      assert(/E-COMMAND-SET-UNKNOWN/.test(violations[0]), "the dead form was not refused");
+      assert(/release plan/.test(violations[0]), "the dead form was not quoted");
     },
   );
 });

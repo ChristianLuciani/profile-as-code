@@ -21,11 +21,13 @@
  *      boundary: everything it cannot verify is a violation in the same list.
  *
  *   R1 — shipped → documented. Every command in `packages/cli/src/commands/`
- *        (filename = command, with the two declared display aliases) must be
- *        documented as ITSELF on every surface: the token `security-audit` does
- *        not document `audit` (#597 F3), so the match is an exact element — after
- *        stripping a leading `$`/`pasco` and splitting on the list separators
- *        (`·`, `,`, `|`) a doc uses to name several commands in one span.
+ *        (filename → declared forms, `FILE_DISPLAYS` below; one file can
+ *        dispatch several) must be documented as ITSELF on every surface: the
+ *        token `security-audit` does not document `audit` (#597 F3), so the
+ *        match is an exact element — after stripping a leading `$`/`pasco` and
+ *        splitting on the list separators (`·`, `,`, `|`) a doc uses to name
+ *        several commands in one span — and the LONGEST shipped form wins
+ *        (pass 2, F1: `export ai-policy` documents itself, not `export`).
  *   R2 — documented → shipped. An INVOCATION on a surface must name a shipped
  *        command. Two details decide whether this rule can refuse anything:
  *          - an alias is NOT a wildcard. `skills:export` is accepted only while
@@ -40,6 +42,19 @@
  *        on PATH` is not an invocation, and the extractor never sees it
  *        (measured: the three surfaces today yield 22 distinct verbs, all
  *        shipped, so the rule ships with an empty exception list).
+ *
+ *   Declared residual (pass 2, F2): R1 and R2 do NOT see the same tokens. R1
+ *   counts BARE tokens (`<code>audit</code>`, no `pasco` prefix) as
+ *   documentation — the landing page spells its command set mostly that way —
+ *   while R2 registers only `pasco`-prefixed invocations (the narrowing is
+ *   deliberate: bare tokens in prose would false-positive). Consequence,
+ *   measured at `4cc6745`: 100 bare command tokens across the three surfaces
+ *   are invisible to R2, so a rename leaves them green after the invocations
+ *   are edited (simulation: deleting `refine.ts` refuses the 11 `pasco refine`
+ *   invocations but the 3 bare `refine` tokens stay green). The invariant
+ *   "no surface may advertise a command nobody ships" therefore holds for the
+ *   `pasco <verb>` spelling only; whether R2 should also see bare tokens is
+ *   the operator's call (PR body, pass-2 section).
  *
  * The scope is the surfaces, not the corpus: a doc that mentions `pasco migrate`
  * in passing is documentation, not the command set. Both rules judge the SAME
@@ -65,14 +80,33 @@ export class GateError extends Error {}
 const RULE = "E-COMMAND-SET";
 const RULE_UNKNOWN = "E-COMMAND-SET-UNKNOWN";
 
-/** Command file name → the form the surfaces spell. Two, both historical. */
-const COMMAND_DISPLAY_ALIAS = {
-  "skills-export": "skills:export",
-  "export-profile": "export profile",
+/**
+ * Command file → the forms the surfaces spell. One file can dispatch SEVERAL
+ * forms (pass 2, F1: the derived set must track the DISPATCHED set — index.ts's
+ * switch is the ground truth, each entry cites its case — not the file set; the
+ * old 1:1 alias map could not express presence.ts dispatching both `presence`
+ * and `release plan`). A form dies with its file, like the aliases did: a
+ * declared spelling is accepted only while its command ships.
+ *
+ * Declared residuals (pass 2): the derivation is still filename-anchored —
+ * dispatcher cases with no command file (`help`, `version`) are out of scope
+ * (measured at `4cc6745`: no surface invokes them; `pasco --version` is a flag,
+ * not an invocation); standalone `export` is NOT a form (index.ts:1606-1624
+ * makes `pasco export` alone a usage error — it requires ai-policy|profile);
+ * and the class-level guarantee "derived == dispatched" is NOT claimed — the
+ * structural fix (a machine-readable registry in index.ts the gate reads) is
+ * the operator's call (PR body, pass-2 section).
+ */
+const FILE_DISPLAYS = {
+  "skills-export": ["skills:export"], // index.ts:1717 case "skills:export"
+  "export-profile": ["export profile"], // reached as export + profile (index.ts:1606)
+  export: ["export ai-policy"], // index.ts:1606-1624: `pasco export` alone is a usage error
+  presence: ["presence", "release plan"], // index.ts:1453: case "release" requires positionals[0] === "plan" (runReleasePlan from presence.js)
 };
 
 /** The declared forms that spell a command with a space, longest first. */
-const MULTI_WORD_FORMS = Object.values(COMMAND_DISPLAY_ALIAS)
+const MULTI_WORD_FORMS = Object.values(FILE_DISPLAYS)
+  .flat()
   .filter((form) => form.includes(" "))
   .sort((left, right) => right.length - left.length);
 
@@ -110,7 +144,7 @@ function shippedCommands(root) {
   const shipped = files
     .map((file) => file.replace(/\.ts$/, ""))
     .filter((name) => !PAGE_EXEMPT_COMMANDS.has(name))
-    .map((name) => COMMAND_DISPLAY_ALIAS[name] ?? name);
+    .flatMap((name) => FILE_DISPLAYS[name] ?? [name]);
   return { shipped };
 }
 
@@ -124,14 +158,24 @@ function surfaceTokens(text, kind) {
  * A token documents `display` when it IS the command — element-exact, never a
  * substring (#597 F3). The separators are the ones a doc actually uses to list
  * several commands inside one span; `:` is not one, because it is part of the
- * `skills:export` spelling.
+ * `skills:export` spelling. Pass 2, F1: the LONGEST shipped form wins — a token
+ * spelling `export ai-policy` documents `export ai-policy`, never its first
+ * word `export` (the runbook already claimed this; the code now matches it).
  */
-function documents(token, display) {
+function documents(token, display, shipped) {
   const bare = token.replace(/^\$\s*/, "").replace(/^pasco\s+/, "");
   return bare
     .split(/[·,|]/)
     .map((part) => part.trim())
-    .some((part) => part === display || part.startsWith(`${display} `));
+    .some((part) => {
+      if (part !== display && !part.startsWith(`${display} `)) return false;
+      return !shipped.some(
+        (other) =>
+          other !== display &&
+          other.length > display.length &&
+          (part === other || part.startsWith(`${other} `)),
+      );
+    });
 }
 
 /** The command an invocation names: a declared multi-word form first, then one word. */
@@ -196,7 +240,9 @@ export function commandSetViolations(root) {
       continue;
     }
     const tokens = surfaceTokens(text, surface.kind);
-    const missing = shipped.filter((display) => !tokens.some((token) => documents(token, display)));
+    const missing = shipped.filter(
+      (display) => !tokens.some((token) => documents(token, display, shipped)),
+    );
     if (missing.length > 0) {
       violations.push(
         `${RULE}: ${surface.file} command set is missing shipped CLI commands: ` +

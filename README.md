@@ -126,6 +126,7 @@ El CLI `pasco` ofrece un conjunto integral de comandos para gestionar el ciclo d
 - 📦 **`pasco migrate [--json]`** — Actualiza automáticamente workspaces de versiones anteriores al Schema v2.0 preservando comentarios.
 - **`pasco log --statement <text> --kind metric|milestone --basis <basis>`** — Captura UN logro en `facts/achievements.yaml` (privado por defecto, D27); **`pasco achievements [--targets]`** lee el impacto derivado.
 - **`pasco post`** y **`pasco presence [--json]`** — Publicación asistida y tablero de presencia de superficies (D23).
+- **`pasco release plan [<release-id>] [--json]`** — Calcula el plan de la próxima release a partir del perfil (la única vista de `release` hoy, D23 item 3).
 
 Si pasás una entrada de `private` a `public` (o corrés `pasco export profile --all`), el gate de egreso (D28, SPEC §7.11) frena una vez sin escribir nada e imprime el digest del manifiesto:
 
