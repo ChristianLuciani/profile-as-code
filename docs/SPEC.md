@@ -2937,7 +2937,14 @@ not `pasco validate`).
 ### 18.8 Checks (M7)
 
 `pasco check` additions — offline, deterministic given the machine date (credential-expiry is a time-keyed warn — reproducible per-day, not across days), skill-declared (`checks[]` rule
-strings; no schema change):
+strings). **v2.1 (#581) hardens the catalog row itself**: a `checks[]` row's `note` must
+carry a provenance tier token (`[OFICIAL]`/`[WEB]`/`[MI]`/`[INF]`/`[?]` — rule 3's
+vocabulary) **and** a full date (`YYYY-MM-DD`); a note with neither fails `validate`
+(D12) with a message that quotes the rule and the one-line fix (add the tier and the
+date). `verified` is not a tier — an unverified number ships as `[?]`. Breaking for
+workspaces in the wild, shipped as schema minor v2.1 with that documented fix; the
+shipped `DEFAULT_CHECKS_YAML` rows already comply and a test pins it so the pattern
+cannot be loosened by example. The rule additions:
 - `credential-expiry` — `expires` in the past → warn.
 - `verify-url-document-host` — `verifyUrl` points at a document host (`drive.google.com`,
   `docs.google.com`, `dropbox.com`, `1drv.ms`, `wetransfer.com`, `mega.nz`) while the row

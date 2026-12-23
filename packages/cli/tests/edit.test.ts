@@ -616,9 +616,9 @@ describe("pasco edit — resolution, preview and write", () => {
     writeFileSync(
       join(dir, "content", "checks.yaml"),
       [
-        "- {id: all-bio, platform: all, rule: max-chars, value: 100, surface: bio, note: '[EXPERTO] broad'}",
-        "- {id: up-bio, platform: upwork, rule: max-chars, value: 50, surface: bio, note: '[OFICIAL] own row'}",
-        "- {id: up-head, platform: upwork, rule: max-chars, value: 999, surface: headline, note: '[OFICIAL] headline only'}",
+        "- {id: all-bio, platform: all, rule: max-chars, value: 100, surface: bio, note: '[?] broad (2026-12-22)'}",
+        "- {id: up-bio, platform: upwork, rule: max-chars, value: 50, surface: bio, note: '[OFICIAL] own row (2026-12-22)'}",
+        "- {id: up-head, platform: upwork, rule: max-chars, value: 999, surface: headline, note: '[OFICIAL] headline only (2026-12-22)'}",
       ].join("\n"),
     );
     const bio = edit(

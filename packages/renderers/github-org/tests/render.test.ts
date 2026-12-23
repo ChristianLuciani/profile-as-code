@@ -601,8 +601,11 @@ describe("github-org — the curated badge set is a declared limit (issue #428)"
 
     // The gap between the map and the enum is the declared limit; it is not
     // allowed to collapse to zero silently (update this pin with the direction).
+    // v2.1 (D35, #571): the enum grew 49 → 51 (whatsapp + whatsapp-personal,
+    // both renderer: false and outside the curated badge set), so the declared
+    // gap moves 38 → 40. Review any future enum change against this pin.
     expect(PLATFORMS.length).toBeGreaterThan(badges.length);
-    expect(PLATFORMS.length - badges.length).toBe(38);
+    expect(PLATFORMS.length - badges.length).toBe(40);
 
     // Every claimed handle is still counted, curated or not.
     expect(text).toContain(`${PLATFORMS.length} claimed surfaces`);

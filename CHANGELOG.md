@@ -11,6 +11,18 @@ minor versions may contain breaking contract changes.
 
 ### Added
 
+- **check.note provenance is enforced (#581, schema v2.1)** — a `checks[]`
+  row's `note` must carry a provenance tier token (`[OFICIAL]`/`[WEB]`/`[MI]`/
+  `[INF]`/`[?]` — rule 3's vocabulary) **and** a full date (`YYYY-MM-DD`); a
+  note with neither fails `validate` (D12) with a message that quotes the rule
+  and the one-line fix. `verified` is not a tier — an unverified number ships
+  as `[?]`. **Breaking for workspaces in the wild**, shipped as schema minor
+  v2.1 with the documented one-line fix (add the tier and the date); the
+  shipped `DEFAULT_CHECKS_YAML` rows already comply and a test pins it so the
+  pattern cannot be loosened by example. The limit executor's tier extraction
+  uses the same token set, so the reader sees whether a firing cap is official
+  or curated. Spec: `docs/SPEC.md` §18.8.
+
 - **D35 — WhatsApp enters the contract as two platform rows, and a claimed
   Business handle emits `contactPoint` (#571/#563, schema v2.1)** — `whatsapp`
   (Business) and `whatsapp-personal` join the shared platform enum (51 total)

@@ -22,7 +22,11 @@ export interface ApplicableLimit {
   cap: number;
   /** The catalog row's `note`: source + full date + provenance tier. */
   source: string;
-  tier: "OFICIAL" | "EXPERTO" | "BENCHMARK" | "?";
+  /** The provenance tier — ONE vocabulary with the schema's `check.note`
+   *  pattern (v2.1, #581): [OFICIAL]/[WEB]/[MI]/[INF]/[?]. A note the schema
+   *  accepts always carries one of these, so the extraction cannot disagree
+   *  with the contract. */
+  tier: "OFICIAL" | "WEB" | "MI" | "INF" | "?";
   checkId?: string;
 }
 
@@ -118,8 +122,9 @@ export function applicableLimit(
     }
     const note = check.note ?? "(no source recorded)";
     // The tier may lead the note (this repo's convention) or close it; either way
-    // the evidence carries it, so the reader can judge the number.
-    const tier = /\[(OFICIAL|EXPERTO|BENCHMARK|\?)\]/.exec(note)?.[1] ?? "?";
+    // the evidence carries it, so the reader can judge the number. Same token
+    // set as the schema's check.note pattern (v2.1, #581) — one vocabulary.
+    const tier = /\[(OFICIAL|WEB|MI|INF|\?)\]/.exec(note)?.[1] ?? "?";
     bestSpecific = specific;
     best = {
       cap: check.value,

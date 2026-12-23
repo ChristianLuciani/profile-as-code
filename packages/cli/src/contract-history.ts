@@ -174,9 +174,9 @@ export const CONTRACT_HISTORY: readonly ContractMinor[] = [
   },
   {
     version: "2.1",
-    fields: ["identity.links[].visibility", "socialHandles[].platform"],
+    fields: ["identity.links[].visibility", "socialHandles[].platform", "checks[].note"],
     notFields: ["links"],
-    buys: "per-link privacy at the origin (D34, #586) — a `private` link row reaches no public surface (sameAs/@id, renderers, the default export) and its publication is a D28-privileged private→public transition; the same minor adds the `whatsapp`/`whatsapp-personal` platform rows (D35, #571/#563) — a claimed Business handle emits `contactPoint` instead of a `sameAs` member",
+    buys: "per-link privacy at the origin (D34, #586) — a `private` link row reaches no public surface (sameAs/@id, renderers, the default export) and its publication is a D28-privileged private→public transition; the `whatsapp`/`whatsapp-personal` platform rows (D35, #571/#563) — a claimed Business handle emits `contactPoint` instead of a `sameAs` member; and the `checks[].note` provenance gate (#581) — a note without a tier token and a date fails validate, so an invented cap cannot police real text",
   },
 ];
 

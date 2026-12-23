@@ -71,7 +71,7 @@ function substackWorkspace(bioText: string, cap: number): string {
   rule: max-chars
   value: ${cap}
   surface: bio
-  note: "[?] fixture cap — the workspace catalog is what the limit executor reads."
+  note: "[?] fixture cap (2026-12-22) — the workspace catalog is what the limit executor reads."
 `,
   );
   return dir;

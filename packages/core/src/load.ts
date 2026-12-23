@@ -49,10 +49,26 @@ export class SchemaValidationError extends LoadError {
 export function validateProfile(value: unknown): Profile {
   const result = profileSchema.safeParse(value);
   if (!result.success) {
-    const issues = result.error.issues.map((issue) => ({
-      path: issue.path.length ? issue.path.join(".") : "<root>",
-      message: issue.message,
-    }));
+    const issues = result.error.issues.map((issue) => {
+      const path = issue.path.length ? issue.path.join(".") : "<root>";
+      let message = issue.message;
+      // #581 (v2.1): a check.note pattern failure must QUOTE THE RULE, not just
+      // the regex — the reader needs the one-line fix (add the tier and the
+      // date), not a lookahead expression. The rule text lives in the schema's
+      // own description; this mapper surfaces it at the failure site. (zod 4:
+      // a regex failure is code "invalid_format" with format "regex".)
+      if (
+        /^checks\.\d+\.note$/.test(path) &&
+        issue.code === "invalid_format" &&
+        (issue as { format?: string }).format === "regex"
+      ) {
+        message =
+          `${message} — check.note must carry a provenance tier ` +
+          `([OFICIAL]/[WEB]/[MI]/[INF]/[?]) and a full date (YYYY-MM-DD) ` +
+          `(rule 3, #581): add e.g. "[?]" and the date — "verified" is not a tier`;
+      }
+      return { path, message };
+    });
     throw new SchemaValidationError(issues);
   }
   return result.data;

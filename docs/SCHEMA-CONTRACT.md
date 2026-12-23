@@ -50,7 +50,7 @@ and a note naming the checkout; `released` names `v0.5.0`. The earlier artifact 
 | Field | Value |
 |---|---|
 | Schema version | `v2.1` |
-| sha256 | `878cfbba98b7a75a4098d0b38212a8b63a50b53f789152157bcfa99ae16dca46` |
+| sha256 | `f67524b74a138a5b7aba44eeb86a9b151b888b909d9ad43aacb1b468159ca181` |
 | Published artifact | none yet — the next release publishes these bytes |
 
 A v1.x workspace still validates against v2.1 unchanged **unless** a public

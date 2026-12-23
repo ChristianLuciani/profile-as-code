@@ -609,3 +609,80 @@ describe("TOML fact files", () => {
     }
   });
 });
+
+describe("check.note provenance (v2.1, #581)", () => {
+  const checksWith = (note: string): Record<string, string> => ({
+    "identity.yaml": "name: Example\n",
+    "checks.yaml": `- id: cap\n  platform: github-readme\n  rule: max-chars\n  value: 100\n  note: "${note}"\n`,
+  });
+
+  const loadError = (dir: string): SchemaValidationError => {
+    let caught: unknown;
+    try {
+      load(dir);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(SchemaValidationError);
+    return caught as SchemaValidationError;
+  };
+
+  it("a provenance without source fails load, quoting the rule and the one-line fix", () => {
+    // The #581 dogfood row: an invented cap with an explicit claim of
+    // verification that never happened.
+    const dir = makeWorkspace(
+      checksWith(
+        "Platform hard limit for WhatsApp Business About/Status line (verified 2026-12-08).",
+      ),
+    );
+    try {
+      const err = loadError(dir);
+      expect(err.issues[0]?.path).toBe("checks.0.note");
+      expect(err.issues[0]?.message).toContain("[OFICIAL]/[WEB]/[MI]/[INF]/[?]");
+      expect(err.issues[0]?.message).toContain("YYYY-MM-DD");
+      expect(err.issues[0]?.message).toContain('"verified" is not a tier');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a tier without a date fails; a date without a tier fails", () => {
+    for (const note of ["[OFICIAL] own row", "Upwork Help Center (2026-01-02) — documented."]) {
+      const dir = makeWorkspace(checksWith(note));
+      try {
+        expect(loadError(dir).issues[0]?.path).toBe("checks.0.note");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("a note with a tier token and a full date passes, in any order", () => {
+    for (const note of [
+      "[?] curated cap (2026-12-22)",
+      "Upwork Help Center (2026-01-02) [OFICIAL] — documented title limit.",
+      "[MI] measured by the operator 2026-12-22",
+      "[WEB] fetched 2026-12-22 from the platform docs",
+      "[INF] inferred 2026-12-22",
+    ]) {
+      const dir = makeWorkspace(checksWith(note));
+      try {
+        expect(load(dir).checks).toHaveLength(1);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("a row with no note at all is unaffected (the field stays optional)", () => {
+    const dir = makeWorkspace({
+      "identity.yaml": "name: Example\n",
+      "checks.yaml": "- id: cap\n  platform: github-readme\n  rule: max-chars\n  value: 100\n",
+    });
+    try {
+      expect(load(dir).checks).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
