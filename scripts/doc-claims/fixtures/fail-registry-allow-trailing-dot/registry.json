@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [
+    {
+      "path": "README.md",
+      "reason": "fixture",
+      "trigger": "fixture",
+      "allow": [{ "form": "0.6.0-beta.", "reason": "fixture", "trigger": "fixture" }]
+    }
+  ]
+}
