@@ -1213,6 +1213,94 @@ check("a quoted gen: marker registers its block (pass 12, F4)", () => {
   assert(threw, "verdict refuses a quoted unclosed gen:");
 });
 
+check("a quoted gen: block ends when the quote ends (pass 14, F1)", () => {
+  // Reviewer probe (final review F1): the old bookkeeping had no
+  // container-exit for `gen:` — a quoted open silenced the top-level claims
+  // after the quote until any later close in any container. Pre-fix this
+  // probe returned zero findings; the fix makes the container exit visible.
+  const source = [
+    "> <!-- gen:x -->",
+    "> texto generado",
+    "El issue está cerrado.",
+    "Otra línea pendiente aquí.",
+    "<!-- /gen -->",
+    "El issue está cerrado.",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 3, "the claims after the quote are seen");
+  equal(
+    findings.map((f) => f.line).join(","),
+    "3,4,6",
+    "the claim lines (the close marker itself is not a claim)",
+  );
+  equal(unclosed.length, 0, "a container exit is not an unclosed block");
+  // control: a quoted open with a quoted close still hides its content
+  const closed = ["> <!-- gen:x -->", "> texto cerrado", "> <!-- /gen -->"].join("\n");
+  equal(scan("docs/ROADMAP.md", closed).findings.length, 0, "quoted close still hides content");
+});
+
+check("a fence inside a QUOTED list item ends with the item (pass 14, F2)", () => {
+  // Reviewer probe (final review F2): LIST_MARKER is anchored at line start,
+  // so the old raw-line updateListStack never matched a quoted marker and the
+  // quoted item exit was invisible — the fence swallowed the next item's
+  // prose claim. Pre-fix this probe returned zero findings.
+  const source = [
+    "> - paso:",
+    ">   ```sh",
+    ">   echo ejemplo",
+    "> - el issue está cerrado.",
+    ">",
+    "> ```sh",
+    "> echo otro ejemplo",
+    "> ```",
+    "> texto con `docs/ROADMAP.md` pendiente aquí.",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the next quoted item's prose claim is seen");
+  equal(findings[0].line, 4, "the claim line");
+  equal(unclosed.length, 0, "no phantom unclosed");
+  // control: the same shape at top level is pinned by pass 6, F2 above
+});
+
+check("a quoted pipe-led emoji line is a claim (pass 14, F3)", () => {
+  // Reviewer probe (final review F3): the old isClaim tested the RAW line, so
+  // `> | M7 | ✅ | done |` was invisible although rule 10 declares the emoji
+  // enforced on a pipe-led line and the render of that line IS pipe-led.
+  const quoted = scan("docs/ROADMAP.md", "> | M7 | ✅ | done |");
+  equal(quoted.findings.length, 1, "the quoted pipe-led emoji line is seen");
+  equal(quoted.findings[0].line, 1, "line number");
+  const topLevel = scan("docs/ROADMAP.md", "| M7 | ✅ | done |");
+  equal(topLevel.findings.length, 1, "control: the top-level line was already seen");
+});
+
+check("every matching allowlist entry counts the suppression (pass 14, F4)", () => {
+  // Reviewer probe (final review F4): entries.find credited only the first
+  // match, so a second entry matching the same file reported
+  // W-ALLOWLIST-UNUSED while it did match a file with real findings — a false
+  // rot signal. Pre-fix the second entry stayed at suppressed=0 and landed in
+  // `unused`.
+  const surfaces = [{ file: "docs/TUTORIAL.md", source: CLAIM }];
+  const entries = [
+    {
+      path: "docs/TUT*",
+      reason: "record",
+      removalTrigger: "re-measure",
+      matcher: /^docs\/TUT/,
+    },
+    {
+      path: "docs/TUTORIAL.md",
+      reason: "record",
+      removalTrigger: "re-measure",
+      matcher: /^docs\/TUTORIAL\.md$/,
+    },
+  ];
+  const model = census(surfaces, entries, new Set());
+  equal(model.findings.length, 0, "the claim is suppressed");
+  equal(model.unused.length, 0, "neither entry reports false rot");
+  equal(entries[0].suppressed, 1, "first entry credited");
+  equal(entries[1].suppressed, 1, "second entry credited too");
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

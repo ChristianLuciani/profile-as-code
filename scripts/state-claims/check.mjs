@@ -91,6 +91,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     design; a fenced "expect X.Y.Z" a reader copies is invisible to this
  *     gate (the doc-claims gate scans fences for version claims; the two
  *     gates divide the labor deliberately).
+ *   - container composition after pass 14 (F1–F3): a `gen:` block or fence
+ *     opened inside a quote now ends with its quote, and list-item exits are
+ *     seen inside quotes — but a TOP-LEVEL `gen:` block still runs until its
+ *     close (mirroring a top-level fence, where a `>` line is literal
+ *     content), and the list stack is shared across quote containers (a
+ *     top-level fence indented into a quoted item's column can close early;
+ *     measured at `a613ae5`: zero quoted list lines, zero quoted `gen:`
+ *     markers, zero quoted pipe-led emoji lines in the corpus, so zero live
+ *     occurrences of either residual). The structural home for the whole
+ *     class is #602.
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
@@ -408,6 +418,9 @@ export function scanSurface(file, source, tracked) {
   };
   let genOpenAt = null;
   let inGen = false;
+  // Pass 14, F1: whether the open `gen:` block was opened inside a quote —
+  // the container-exit twin of `fenceInQuote` (pass 4, F5).
+  let genInQuote = false;
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
@@ -505,7 +518,23 @@ export function scanSurface(file, source, tracked) {
     // processing — returns true when the line opened a fence (caller
     // continues), false when it is prose.
     const structureLine = () => {
-      updateListStack(raw);
+      // Pass 14, F1: a `gen:` block opened inside a quote ends when the quote
+      // ends — the container-exit the fence tracking has had since pass 4 F5
+      // and the gen bookkeeping did not, so a quoted `gen:` open silenced
+      // top-level claims until any later close in any container (reviewer
+      // probe, final review F1). Placed here so every re-entry path (prose
+      // line, fence container-exit, list-item exit) sees it.
+      if (genInQuote && !inQuote) {
+        genOpenAt = null;
+        genInQuote = false;
+        inGen = false;
+      }
+      // Pass 14, F2: the stack sees the CONTAINER-STRIPPED line like every
+      // other container mechanic — the old raw-line call never matched a
+      // quoted list marker (LIST_MARKER is anchored at line start and a
+      // quoted line starts with `>`), so a fence inside a quoted item never
+      // recorded its item's column and the item exit was invisible.
+      updateListStack(quoteStripped);
       // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
       // Pass 12, F4: the marker is tested on the CONTAINER-STRIPPED line, like
       // the fence tracking — a quoted `gen:` marker registers its block (and a
@@ -515,8 +544,10 @@ export function scanSurface(file, source, tracked) {
       if (fence === null && GEN_OPEN.test(quoteStripped)) {
         if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
         genOpenAt = i + 1;
+        genInQuote = inQuote; // pass 14, F1
       } else if (fence === null && GEN_CLOSE.test(quoteStripped)) {
         genOpenAt = null;
+        genInQuote = false; // pass 14, F1
       }
       inGen = genOpenAt !== null;
       if (fence === null) {
@@ -610,7 +641,12 @@ export function scanSurface(file, source, tracked) {
     // is seen (the old separatorBelow re-derived the predicate more broadly
     // in the loop and hid it — the two copies had already diverged once).
     if (headerRow[i]) continue;
-    if (!isClaim(raw, tableRow[i])) continue;
+    // Pass 14, F3: the claim test sees the CONTAINER-STRIPPED line like every
+    // other mechanic (gen markers pass 12 F4, fences, the table pre-pass) —
+    // the old raw-line pipe-led test made a quoted pipe-led emoji line
+    // (`> | M7 | ✅ | done |`) invisible although rule 10 declares the emoji
+    // enforced on "a pipe-led line" and the render of that line IS pipe-led.
+    if (!isClaim(quoteStripped, tableRow[i])) continue;
     if (logical.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
     // The line above, joined the same way when its citation wraps into this
     // one (PR #559 review F7 — the join was asymmetric and a citation wrapped
@@ -772,11 +808,17 @@ export function census(surfaces, entries, tracked) {
   const unclosed = [];
   for (const { file, source } of surfaces) {
     const result = scanSurface(file, source, tracked);
-    const allowed = entries.find((entry) => entry.matcher.test(file));
-    if (allowed === undefined) {
+    // Pass 14, F4: EVERY matching entry counts the suppression — the old
+    // entries.find credited only the first, so a second entry matching the
+    // same file reported W-ALLOWLIST-UNUSED ("suppresses no finding") while
+    // it did match a file with real findings — a false rot signal.
+    const allowed = entries.filter((entry) => entry.matcher.test(file));
+    if (allowed.length === 0) {
       findings.push(...result.findings);
     } else {
-      allowed.suppressed = (allowed.suppressed ?? 0) + result.findings.length;
+      for (const entry of allowed) {
+        entry.suppressed = (entry.suppressed ?? 0) + result.findings.length;
+      }
     }
     unclosed.push(...result.unclosed);
   }
