@@ -136,25 +136,38 @@ check("a `>` paragraph cites its own lines", () => {
   equal(scan("docs/USER-GUIDE.md", source).findings.length, 0, "clean");
 });
 
-check("the corpus is tracked Markdown only, with records excluded by class", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-"));
-  try {
-    mkdirSync(path.join(dir, "docs", "research"), { recursive: true });
-    for (const file of ["README.md", "docs/ROADMAP.md", "CHANGELOG.md", "docs/research/01.md"]) {
-      writeFileSync(path.join(dir, file), CLAIM, "utf8");
+check(
+  "the corpus is tracked Markdown only, with records excluded by class (and non-ASCII names included, pass 4 F3)",
+  () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "state-claims-"));
+    try {
+      mkdirSync(path.join(dir, "docs", "research"), { recursive: true });
+      for (const file of [
+        "README.md",
+        "docs/ROADMAP.md",
+        "docs/diseño.md",
+        "CHANGELOG.md",
+        "docs/research/01.md",
+      ]) {
+        writeFileSync(path.join(dir, file), CLAIM, "utf8");
+      }
+      const git = (args) => {
+        const result = spawnSync("git", args, { cwd: dir });
+        if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed`);
+      };
+      git(["init", "-q"]);
+      git(["add", "-A"]);
+      const files = collectSurfaces(dir).map((surface) => surface.file);
+      equal(
+        files,
+        ["README.md", "docs/ROADMAP.md", "docs/diseño.md"],
+        "scope — a non-ASCII name is not silently dropped (pass 4, F3: ls-files -z)",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-    const git = (args) => {
-      const result = spawnSync("git", args, { cwd: dir });
-      if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed`);
-    };
-    git(["init", "-q"]);
-    git(["add", "-A"]);
-    const files = collectSurfaces(dir).map((surface) => surface.file);
-    equal(files, ["README.md", "docs/ROADMAP.md"], "scope");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 check("an allowlist entry suppresses its path, and an unused one is reported", () => {
   const surfaces = [{ file: "docs/TUTORIAL.md", source: CLAIM }];
@@ -478,6 +491,100 @@ check("--report is accepted and exits 0 while --check fails (pass 3 F3)", () => 
     assert(
       `${checked.stdout}${checked.stderr}`.includes("E-STATE-CLAIM"),
       "--check errors on the same tree",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+check("a dated source tag alone is not provenance (pass 4, F1)", () => {
+  // Rule 10's three legal forms are closed; the [OFICIAL]-style tag governs
+  // quantitative claims (rule 3), not state claims — it must ride with an
+  // issue, path, command or anchor citation.
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado [WEB] tracker 2026-01-01.").findings.length,
+    1,
+    "tag alone refused",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado [WEB] tracker 2026-01-01 (#520).").findings
+      .length,
+    0,
+    "tag riding with an issue ref clears",
+  );
+});
+
+check("a tracked path under a dot-directory is provenance (pass 4, F2)", () => {
+  const tracked = new Set([".github/workflows/ci.yml", "docs/ROADMAP.md"]);
+  equal(
+    scanSurface("docs/ROADMAP.md", "The step is pendiente `.github/workflows/ci.yml`.", tracked)
+      .findings.length,
+    0,
+    "dot-path tracked accepted",
+  );
+  equal(
+    scanSurface("docs/ROADMAP.md", "The step is pendiente `.github/workflows/gone.yml`.", tracked)
+      .findings.length,
+    1,
+    "dot-path untracked refused",
+  );
+  equal(
+    scanSurface("docs/ROADMAP.md", "The step is pendiente `..`.", tracked).findings.length,
+    1,
+    "dot-dot refused",
+  );
+});
+
+check("a fence closes only at >= its opening length (pass 4, F4)", () => {
+  // A 4-backtick fence is not closed by an inner 3-backtick example line: the
+  // claim inside the fence stays an example (no false positive) and no phantom
+  // unclosed fence is reported at EOF. Pre-fix code closed at the inner ```,
+  // then flagged the claim AND reported a phantom unclosed fence.
+  const source = ["````md", "```", CLAIM, "````"].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 0, "the claim inside the 4-backtick fence is an example");
+  equal(unclosed.length, 0, "no phantom unclosed fence");
+});
+
+check("a fence inside a blockquote is tracked and ends with the quote (pass 4, F5)", () => {
+  const quoted = ["> ```sh", "> echo cerrado", "> ```"].join("\n");
+  const q = scan("docs/USER-GUIDE.md", quoted);
+  equal(q.findings.length, 0, "quoted fence content is an example, not a claim");
+  equal(q.unclosed.length, 0, "closed within the quote");
+  // A fence left open inside the quote ends when the quote ends, so the prose
+  // claim after it is seen — not swallowed, no phantom unclosed at EOF.
+  const openQuote = ["> ```sh", "> echo ejemplo", CLAIM].join("\n");
+  const r = scan("docs/ROADMAP.md", openQuote);
+  equal(r.findings.length, 1, "the claim after the quote is seen");
+  equal(r.unclosed.length, 0, "no phantom unclosed at EOF");
+});
+
+check("allowlist globs follow glob semantics (pass 4, F7)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-glob-"));
+  try {
+    mkdirSync(path.join(dir, "scripts", "state-claims"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "scripts", "state-claims", "allowlist.json"),
+      JSON.stringify({
+        entries: [
+          { path: "docs/*", reason: "r", removalTrigger: "t" },
+          { path: "docs/**", reason: "r", removalTrigger: "t" },
+          { path: "docs/foo?.md", reason: "r", removalTrigger: "t" },
+        ],
+      }),
+      "utf8",
+    );
+    const entries = loadAllowlist(dir);
+    assert(
+      entries[0].matcher.test("docs/a.md") && !entries[0].matcher.test("docs/a/b.md"),
+      "* stays in one segment",
+    );
+    assert(entries[1].matcher.test("docs/a/b.md"), "** crosses directories");
+    assert(
+      entries[2].matcher.test("docs/fooX.md") &&
+        !entries[2].matcher.test("docs/fo.md") &&
+        !entries[2].matcher.test("docs/fooXY.md"),
+      "? is exactly one non-slash character",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

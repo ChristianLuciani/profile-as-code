@@ -29,7 +29,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *
  * Modes (the staging #534 declares, because a gate born red pushes people to
  * delete the figure instead of fixing it):
- *   --report  findings are WARN and the exit is 0. Default.
+ *   --report  findings are WARN and the exit is 0. Default — except unclosed
+ *             blocks and a malformed allowlist, which fail closed in BOTH
+ *             modes (pass 4, F8).
  *   --check   findings are errors, exit 1. For the four live surfaces (#535
  *             cleaned them) and for any repro of a new claim.
  *
@@ -130,12 +132,13 @@ const ANCHOR = /<!--\s*evidence:\s*\S+\s+as_of=\S+\s+kind=(record|current)\s*-->
 const GEN_OPEN = /^\s*<!--\s*gen:[A-Za-z0-9_.-]+\s*-->\s*$/;
 const GEN_CLOSE = /^\s*<!--\s*\/gen\s*-->\s*$/;
 
-/** Provenance: the claim names where a reader can check it. */
+/** Provenance: the claim names where a reader can check it. A dated source tag
+ *  alone is NOT provenance (pass 4, F1): rule 10's three legal forms are
+ *  closed — the tag must ride with an issue, path, command or anchor. */
 const PROVENANCE = [
   /\[[^\]]*\]\([^)]*#\d+\)/, // a Markdown link to an issue/PR
   /(^|[\s([*_`>])#\d+\b/, // an issue/PR reference, with or without markup around it
   /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b[^`]*`/i, // the command that produced it (`pasco` included — pass 2 F3)
-  /\[(OFICIAL|EXPERTO|BENCHMARK|WEB)\][^\n]*20\d\d-\d\d-\d\d/i, // a dated source (rule 3)
 ];
 
 /** A backticked path token, extracted and then checked against the TRACKED set
@@ -147,8 +150,11 @@ const PROVENANCE = [
  *  mechanical AND machine-independent (the #442 census reasoning: the verdict
  *  is a function of the commit, not of the machine's disk): the token must name
  *  a tracked file, or — carrying a slash — a directory that holds tracked
- *  files. A bare word cites only a root-level tracked file (`README.md`). */
-const PATH_TOKEN = /`([A-Za-z0-9_][A-Za-z0-9_.\/-]*)`/g;
+ *  files. A bare word cites only a root-level tracked file (`README.md`).
+ *  The leading dot is allowed (pass 4, F2): a tracked file under a
+ *  dot-directory (`.github/workflows/ci.yml`) is a legal citation; membership
+ *  still rejects `..` and every untracked token. */
+const PATH_TOKEN = /`([A-Za-z0-9_.][A-Za-z0-9_.\/-]*)`/g;
 
 function pathProvenance(token, tracked) {
   const normalized = token.replace(/\/+$/, "");
@@ -192,13 +198,21 @@ function fenceOpen(line) {
   const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
   if (match === null) return null;
   if (match[1][0] === "`" && match[2].includes("`")) return null; // inline span, not a fence
-  return match[1][0];
+  // Pass 4, F4: the opening run's length is tracked — CommonMark requires the
+  // close to be at least as long, so a 4-backtick fence is not closed by an
+  // inner 3-backtick example line.
+  return { char: match[1][0], len: match[1].length };
 }
 
-function fenceClose(line, char) {
+function fenceClose(line, fence) {
   const match = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
-  return match !== null && match[1][0] === char;
+  return match !== null && match[1][0] === fence.char && match[1].length >= fence.len;
 }
+
+/** A GFM table delimiter row — ONE home (pass 4, F9): the table pre-pass and
+ *  the header-row skip share this literal, so a future edit cannot diverge
+ *  them silently. */
+const DELIM = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
 /**
  * Walk one surface and return its findings plus its `gen:` block bookkeeping.
@@ -213,7 +227,6 @@ export function scanSurface(file, source, tracked) {
   // GFM table rows (pass 3 F7a): a table opens when a pipe-carrying line is
   // followed by a delimiter row and continues while lines carry pipes; the
   // leading pipe is optional in GFM, so body rows without it are rows too.
-  const DELIM = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
   const tableRow = new Array(lines.length).fill(false);
   let inTable = false;
   for (let i = 0; i < lines.length; i++) {
@@ -234,6 +247,7 @@ export function scanSurface(file, source, tracked) {
   const unclosed = [];
   let fence = null;
   let fenceOpenAt = null;
+  let fenceInQuote = false;
   let genOpenAt = null;
   let inGen = false;
 
@@ -263,17 +277,30 @@ export function scanSurface(file, source, tracked) {
     }
     inGen = genOpenAt !== null;
 
+    // Pass 4, F5: fence tracking sees blockquote containers — the `>` marker
+    // is stripped for open/close detection, and a fence opened inside a quote
+    // ends when the quote ends (CommonMark: the fence cannot continue outside
+    // its container), so prose after the quote is scanned, not swallowed.
+    const quoteStripped = raw.replace(/^(\s*>\s?)+/, "");
+    const inQuote = quoteStripped !== raw;
     if (fence === null) {
-      const opened = fenceOpen(raw);
+      const opened = fenceOpen(quoteStripped);
       if (opened !== null) {
         fence = opened;
         fenceOpenAt = i + 1;
+        fenceInQuote = inQuote;
         continue;
       }
+    } else if (fenceInQuote && !inQuote) {
+      fence = null;
+      fenceOpenAt = null;
+      fenceInQuote = false;
+      // fall through: this line is prose again and is processed below
     } else {
-      if (fenceClose(raw, fence)) {
+      if (fenceClose(quoteStripped, fence)) {
         fence = null;
         fenceOpenAt = null;
+        fenceInQuote = false;
       }
       continue;
     }
@@ -286,10 +313,7 @@ export function scanSurface(file, source, tracked) {
     // the current-line condition as "any pipe", so a status table's last body
     // row stayed invisible whenever a divider followed the table).
     const next = i + 1 < lines.length ? lines[i + 1] : "";
-    const separatorBelow =
-      /\|/.test(raw) &&
-      /\|/.test(next) &&
-      /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(next);
+    const separatorBelow = /\|/.test(raw) && /\|/.test(next) && DELIM.test(next);
     if (separatorBelow) continue;
     if (!isClaim(raw, tableRow[i])) continue;
     if (logical.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
@@ -312,7 +336,18 @@ export function scanSurface(file, source, tracked) {
 }
 
 function git(root, args) {
-  const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  // Bounded like the gates above (pass 4, F6): an overflow or a hang fails as
+  // an E-GATE, never as a raw ENOBUFS stack trace — spawnSync reports the
+  // cause in result.error with status null.
+  const result = spawnSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30_000,
+  });
+  if (result.error !== undefined) {
+    throw new GateError(`git ${args.join(" ")} failed as itself: ${result.error.message}`);
+  }
   if (result.status !== 0) {
     throw new GateError(`git ${args.join(" ")} failed: ${(result.stderr || "").trim()}`);
   }
@@ -327,7 +362,10 @@ export function trackedFiles(root) {
 
 /** The scanned corpus, declared by class: tracked Markdown in the state surfaces. */
 export function collectSurfaces(root) {
-  const tracked = git(root, ["ls-files", "*.md"]).split("\n").filter(Boolean);
+  // -z (pass 4, F3): without it git C-quotes non-ASCII paths (core.quotePath
+  // default) and the quoted form fails the scope filter — a tracked Markdown
+  // with a non-ASCII name would fall silently out of the declared corpus.
+  const tracked = git(root, ["ls-files", "-z", "--", "*.md"]).split("\0").filter(Boolean);
   const inScope = tracked.filter(
     (file) =>
       (file === "README.md" || file === "AGENTS.md" || file.startsWith("docs/")) &&
@@ -340,7 +378,16 @@ export function collectSurfaces(root) {
 }
 
 function globToRegExp(glob) {
-  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  // Real glob semantics (pass 4, F7): `*` stays inside one path segment, `**`
+  // crosses directories, `?` is exactly one non-slash character, and every
+  // regex special is escaped — the old map leaked regex meaning (`?` went
+  // unescaped and `*` crossed `/`).
+  const escaped = glob.replace(/[.+^${}()|[\]\\]|\*\*|\*|\?/g, (token) => {
+    if (token === "**") return ".*";
+    if (token === "*") return "[^/]*";
+    if (token === "?") return "[^/]";
+    return `\\${token}`;
+  });
   return new RegExp(`^${escaped}$`);
 }
 
