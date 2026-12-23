@@ -23,8 +23,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   2. membership in a `<!-- gen:<key> --> … <!-- /gen -->` block (generated,
  *      so the number is re-derived by a script, never typed);
  *   3. provenance on the line: the claim names where a reader can check it —
- *      an issue/PR reference, a repository path, or the command that produced
- *      the reading.
+ *      an issue/PR reference, a path the commit carries (a tracked file, or a
+ *      directory holding tracked files — checked against the tracked set,
+ *      pass 3 F1), or the command that produced the reading.
  *
  * Modes (the staging #534 declares, because a gate born red pushes people to
  * delete the figure instead of fixing it):
@@ -44,13 +45,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * inherit an old exemption", docs/ci-cd.md §CI), which here is an allowlist
  * entry with reason + removalTrigger (PR #559 review, contract alignment with
  * the doc-claims gate). Those files scan clean today, so no entry is needed;
- * an entry that suppresses no FINDING is W-ALLOWLIST-UNUSED (the registry
- * cannot rot — PR #559 review F3 made the code match the declared invariant).
+ * an entry that suppresses no FINDING is W-ALLOWLIST-UNUSED — the rot is
+ * visible on every run, never silent (PR #559 review F3 made the code match the
+ * declared invariant; pass 3 F4: the warn does not fail the exit, so the
+ * invariant is visibility, not impossibility).
  *
  * Declared limits, not hidden:
  *   - the lexical class is Spanish (the corpus's status prose is Spanish) plus
  *     the emoji the docs actually use: a claim phrased in English without an
- *     emoji passes. Widening the vocabulary is a decision, not a default;
+ *     emoji passes. Widening the vocabulary is a decision, not a default
+ *     (pass 3 F2 removed the two English patterns that contradicted this
+ *     declaration and flagged legitimate dated citations);
  *   - the emoji heuristic cannot yet tell a STATUS table from a COMPARISON
  *     table (a "✅ Native" feature cell reads like a status row) — the
  *     TOML-SUPPORT.md findings are comparison cells, and refining the
@@ -77,7 +82,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * fence's info string carries no backtick), so an inline span like
  * "```inline``` ejemplo" opens no phantom fence.
  *
- * Usage:  node scripts/state-claims/check.mjs [--check] [--root DIR]
+ * Usage:  node scripts/state-claims/check.mjs [--check|--report] [--root DIR]
  * Exit:   0 no error · 1 a finding in --check, a malformed allowlist, an
  *         unclosed block, or a usage error (E-GATE, fail-closed).
  */
@@ -93,19 +98,27 @@ const SCOPE_EXCLUDE = ["CHANGELOG.md", "docs/research/"];
 const CHECK_SURFACES = ["README.md", "docs/ROADMAP.md", "docs/USER-GUIDE.md", "docs/TUTORIAL.md"];
 const ALLOWLIST_REL = "scripts/state-claims/allowlist.json";
 
-/** The status vocabulary: words that assert state wherever they appear. */
+/** The status vocabulary: words that assert state wherever they appear. The
+ *  class is the corpus's Spanish status prose plus the command-reading form —
+ *  English status words are NOT enforced (rule 10 declares it; pass 3 F2
+ *  removed `checked 20\d\d` and `expect X.Y.Z`, which contradicted the
+ *  declaration and flagged legitimate dated citations such as docs/ci-cd.md's
+ *  "checked 2026-09-19"). */
 const STATUS_WORD =
-  /\b(mergead[oa]s?|cerrad[oa]s?|abiert[oa]s?|pendientes?|verificado 20\d\d|checked 20\d\d|expect \d+\.\d+\.\d+)\b|\bnpm view\b[^\n]*\u2192/i;
+  /\b(mergead[oa]s?|cerrad[oa]s?|abiert[oa]s?|pendientes?|verificado 20\d\d)\b|\bnpm view\b[^\n]*\u2192/i;
 
 /** The status EMOJI asserts state only in a status context (a table row, or next
  *  to a status word): `\u2705 **\`pasco validate\`**` is a feature bullet, and
- *  treating it as state made the gate fail on a product description. */
-const STATUS_EMOJI = /(\u2705|\u26a0\ufe0f|\ud83d\udea7)/;
+ *  treating it as state made the gate fail on a product description. A table row
+ *  is GFM's, leading pipe optional (pass 3 F7a: body rows without it were
+ *  invisible); the warning sign matches with or without the variation selector
+ *  (pass 3 F7b: bare \u26a0 did not match). */
+const STATUS_EMOJI = /(\u2705|\u26a0\ufe0f?|\ud83d\udea7)/;
 
-function isClaim(raw) {
+function isClaim(raw, inTable) {
   if (STATUS_WORD.test(raw)) return true;
   if (!STATUS_EMOJI.test(raw)) return false;
-  return /^\s*\|/.test(raw);
+  return inTable || /^\s*\|/.test(raw);
 }
 
 const ANCHOR = /<!--\s*evidence:\s*\S+\s+as_of=\S+\s+kind=(record|current)\s*-->/i;
@@ -121,28 +134,48 @@ const GEN_CLOSE = /^\s*<!--\s*\/gen\s*-->\s*$/;
 const PROVENANCE = [
   /\[[^\]]*\]\([^)]*#\d+\)/, // a Markdown link to an issue/PR
   /(^|[\s([*_`>])#\d+\b/, // an issue/PR reference, with or without markup around it
-  /`[A-Za-z0-9_][A-Za-z0-9_./-]*\.(md|json|ya?ml|toml|ts|mjs|py|tsx|sh)`/i, // a file path
-  // A directory path must start at a root this repo actually has — any
-  // backticked token with a slash (`foo/bar`, `and/or`) pointed nowhere a
-  // reader can check (PR #559 review pass 2 F2).
-  /`((docs|scripts|packages|skills|schema|platforms|templates|site|\.github)\/[A-Za-z0-9_.\/-]+)`/,
   /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b[^`]*`/i, // the command that produced it (`pasco` included — pass 2 F3)
   /\[(OFICIAL|EXPERTO|BENCHMARK|WEB)\][^\n]*20\d\d-\d\d-\d\d/i, // a dated source (rule 3)
 ];
 
-function hasProvenance(line) {
-  return PROVENANCE.some((pattern) => pattern.test(line));
+/** A backticked path token, extracted and then checked against the TRACKED set
+ *  (pass 3 F1, subsuming pass 2 F2's root list): the old regexes accepted ANY
+ *  backticked token with an extension (`and/or.md`, `nonexistent.md`) or under
+ *  a real root (`docs/GONE.md` — the directory pattern's character class allows
+ *  dots) — tokens pointed nowhere a reader can check cleared a claim, so "a
+ *  reader can check it" was prose, not mechanism. Membership makes it
+ *  mechanical AND machine-independent (the #442 census reasoning: the verdict
+ *  is a function of the commit, not of the machine's disk): the token must name
+ *  a tracked file, or — carrying a slash — a directory that holds tracked
+ *  files. A bare word cites only a root-level tracked file (`README.md`). */
+const PATH_TOKEN = /`([A-Za-z0-9_][A-Za-z0-9_.\/-]*)`/g;
+
+function pathProvenance(token, tracked) {
+  const normalized = token.replace(/\/+$/, "");
+  if (tracked.has(token) || tracked.has(normalized)) return true;
+  if (!token.includes("/")) return false; // a bare word cites only a root-level tracked file
+  const prefix = normalized + "/";
+  for (const file of tracked) if (file.startsWith(prefix)) return true;
+  return false;
+}
+
+function hasProvenance(line, tracked) {
+  if (PROVENANCE.some((pattern) => pattern.test(line))) return true;
+  for (const match of line.matchAll(PATH_TOKEN)) {
+    if (pathProvenance(match[1], tracked)) return true;
+  }
+  return false;
 }
 
 /** A `>` paragraph is one textual unit: a citation anywhere in it covers its
  *  lines, the way a sentence carries its own footnote. */
-function blockquoteCites(lines, index) {
+function blockquoteCites(lines, index, tracked) {
   let start = index;
   while (start > 0 && /^\s*>/.test(lines[start - 1])) start -= 1;
   let end = index;
   while (end + 1 < lines.length && /^\s*>/.test(lines[end + 1])) end += 1;
   const block = lines.slice(start, end + 1).join("\n");
-  return ANCHOR.test(block) || hasProvenance(block);
+  return ANCHOR.test(block) || hasProvenance(block, tracked);
 }
 
 /**
@@ -171,9 +204,32 @@ function fenceClose(line, char) {
  * Walk one surface and return its findings plus its `gen:` block bookkeeping.
  * @param {string} file repo-relative path
  * @param {string} source file text
+ * @param {Set<string>} tracked repo-relative paths the commit carries — a path
+ *   citation counts only when it names a tracked file or a directory holding
+ *   tracked files (pass 3 F1)
  */
-export function scanSurface(file, source) {
+export function scanSurface(file, source, tracked) {
   const lines = source.split(/\r?\n/);
+  // GFM table rows (pass 3 F7a): a table opens when a pipe-carrying line is
+  // followed by a delimiter row and continues while lines carry pipes; the
+  // leading pipe is optional in GFM, so body rows without it are rows too.
+  const DELIM = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const tableRow = new Array(lines.length).fill(false);
+  let inTable = false;
+  for (let i = 0; i < lines.length; i++) {
+    const hasPipe = lines[i].includes("|");
+    if (!inTable) {
+      const next = i + 1 < lines.length ? lines[i + 1] : "";
+      if (hasPipe && next.includes("|") && DELIM.test(next)) {
+        inTable = true;
+        tableRow[i] = true;
+      }
+    } else if (hasPipe) {
+      tableRow[i] = true;
+    } else {
+      inTable = false;
+    }
+  }
   const findings = [];
   const unclosed = [];
   let fence = null;
@@ -184,11 +240,19 @@ export function scanSurface(file, source) {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     // A markdown inline span may wrap: an unbalanced backtick count means the
-    // citation continues below, so the logical line is the joined pair. The
-    // join drops the newline (no space): the span must stay contiguous for the
-    // provenance patterns to see it (PR #559 review F7).
+    // citation continues below, so the logical line is the joined pair.
+    // CommonMark renders the line ending inside a code span as a SPACE, but a
+    // reader copying the raw source sees the contiguous token — provenance is
+    // accepted when EITHER join resolves it (pass 3 F8: the no-space join alone
+    // turned a wrapped command `pasco`/`doctor` into "pascodoctor", which the
+    // command pattern's \b refused — a false positive on a legal citation;
+    // pass 2 F7: the space join alone would break a path whose closing
+    // backtick wraps to the next line).
     const ticks = (raw.match(/`/g) ?? []).length;
-    const logical = ticks % 2 === 1 && i + 1 < lines.length ? `${raw}${lines[i + 1]}` : raw;
+    const logical =
+      ticks % 2 === 1 && i + 1 < lines.length
+        ? [`${raw}${lines[i + 1]}`, `${raw} ${lines[i + 1]}`]
+        : [raw];
 
     // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
     if (fence === null && GEN_OPEN.test(raw)) {
@@ -227,16 +291,17 @@ export function scanSurface(file, source) {
       /\|/.test(next) &&
       /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(next);
     if (separatorBelow) continue;
-    if (!isClaim(raw)) continue;
-    if (ANCHOR.test(logical) || hasProvenance(logical)) continue;
+    if (!isClaim(raw, tableRow[i])) continue;
+    if (logical.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
     // The line above, joined the same way when its citation wraps into this
     // one (PR #559 review F7 — the join was asymmetric and a citation wrapped
     // BELOW the claim word was a false positive).
     const aboveRaw = i > 0 ? lines[i - 1] : "";
     const aboveTicks = (aboveRaw.match(/`/g) ?? []).length;
-    const above = aboveTicks % 2 === 1 ? `${aboveRaw}${raw}` : aboveRaw;
-    if (ANCHOR.test(above) || hasProvenance(above)) continue;
-    if (/^\s*>/.test(raw) && blockquoteCites(lines, i)) continue;
+    const above =
+      aboveTicks % 2 === 1 && i > 0 ? [`${aboveRaw}${raw}`, `${aboveRaw} ${raw}`] : [aboveRaw];
+    if (above.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
+    if (/^\s*>/.test(raw) && blockquoteCites(lines, i, tracked)) continue;
 
     findings.push({ file, line: i + 1, text: raw.trim().slice(0, 160) });
   }
@@ -252,6 +317,12 @@ function git(root, args) {
     throw new GateError(`git ${args.join(" ")} failed: ${(result.stderr || "").trim()}`);
   }
   return result.stdout;
+}
+
+/** Every path the commit carries — the tracked set file citations are checked
+ *  against (pass 3 F1). A function of the commit, not of the machine's disk. */
+export function trackedFiles(root) {
+  return new Set(git(root, ["ls-files", "-z"]).split("\0").filter(Boolean));
 }
 
 /** The scanned corpus, declared by class: tracked Markdown in the state surfaces. */
@@ -301,11 +372,11 @@ export function loadAllowlist(root) {
 }
 
 /** The gate's model: every finding, minus what the allowlist declares. */
-export function census(surfaces, entries) {
+export function census(surfaces, entries, tracked) {
   const findings = [];
   const unclosed = [];
   for (const { file, source } of surfaces) {
-    const result = scanSurface(file, source);
+    const result = scanSurface(file, source, tracked);
     const allowed = entries.find((entry) => entry.matcher.test(file));
     if (allowed === undefined) {
       findings.push(...result.findings);
@@ -350,19 +421,28 @@ function parseArgs(argv) {
       check = true;
       continue;
     }
+    if (arg === "--report") {
+      // The documented default mode, accepted explicitly (pass 3 F3: the
+      // header, AGENTS rule 10 and the PR body all named `--report`, but
+      // parseArgs refused it as an unknown argument).
+      check = false;
+      continue;
+    }
     if (arg === "--root") {
       const value = argv[index + 1];
       // PR #559 review F6: a missing value must not silently resolve to cwd,
       // and the next flag must not be consumed as the value.
       if (value === undefined || value.startsWith("--")) {
-        throw new GateError("--root needs a value (usage: check.mjs [--check] [--root DIR])");
+        throw new GateError(
+          "--root needs a value (usage: check.mjs [--check|--report] [--root DIR])",
+        );
       }
       root = path.resolve(value);
       index += 1;
       continue;
     }
     throw new GateError(
-      `unknown argument ${JSON.stringify(arg)} (usage: check.mjs [--check] [--root DIR])`,
+      `unknown argument ${JSON.stringify(arg)} (usage: check.mjs [--check|--report] [--root DIR])`,
     );
   }
   return { check, root };
@@ -371,9 +451,10 @@ function parseArgs(argv) {
 async function main() {
   try {
     const { check, root } = parseArgs(process.argv.slice(2));
+    const tracked = trackedFiles(root);
     const surfaces = collectSurfaces(root);
     const entries = loadAllowlist(root);
-    const model = census(surfaces, entries);
+    const model = census(surfaces, entries, tracked);
     // Print the whole model before judging it (PR #559 review pass 2 F6): the
     // old output hid suppressed findings in every mode and hid non-gated
     // findings in --check (CI) — the debt was declared in prose but invisible
@@ -399,10 +480,16 @@ async function main() {
     verdict(model, { check });
 
     const mode = check ? "check" : "report";
-    const gated = model.findings.filter((entry) => CHECK_SURFACES.includes(entry.file)).length;
-    const reported = model.findings.length - gated;
+    const inLive = model.findings.filter((entry) => CHECK_SURFACES.includes(entry.file)).length;
+    const reported = model.findings.length - inLive;
+    // Pass 3 F5: in report mode nothing is GATED — verdict only throws in
+    // --check — so the label must not say "gated" (two readers parsed it
+    // differently and acted differently).
+    const liveNote = check
+      ? `${inLive} gated finding(s) in the ${CHECK_SURFACES.length} live surface(s)`
+      : `${inLive} finding(s) in the ${CHECK_SURFACES.length} live surface(s) (report mode: WARN only, nothing gated)`;
     console.log(
-      `state-claims: ${mode} — ${gated} gated finding(s) in the ${CHECK_SURFACES.length} live surface(s), ${reported} reported elsewhere, ${surfaces.length} surface(s) scanned, ${entries.length} allowlist entr(y/ies)`,
+      `state-claims: ${mode} — ${liveNote}, ${reported} reported elsewhere, ${surfaces.length} surface(s) scanned, ${entries.length} allowlist entr(y/ies)`,
     );
   } catch (error) {
     if (error instanceof GateError) {
