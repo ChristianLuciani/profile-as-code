@@ -42,7 +42,12 @@
  */
 
 import { driftCheck } from "./drift.js";
-import { isProfilePageHandle, linksWithRole, sameAsUrls, structuredData } from "./structured-data.js";
+import {
+  isProfilePageHandle,
+  linksWithRole,
+  sameAsUrls,
+  structuredData,
+} from "./structured-data.js";
 import type {
   GeoBasisVersion,
   GeoCheck,
