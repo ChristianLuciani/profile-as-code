@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "contains": ["doc-claims: PASS"],
+  "notContains": ["E-DOC-CLAIM-FORM"],
+  "tree_files": 2
+}

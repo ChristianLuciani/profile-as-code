@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [],
+  "records": [
+    {
+      "path": "docs/NOTES.md",
+      "reason": "fixture: suppresses nothing",
+      "trigger": "fixture"
+    }
+  ]
+}

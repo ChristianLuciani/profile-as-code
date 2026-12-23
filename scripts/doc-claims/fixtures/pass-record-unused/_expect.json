@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "contains": ["W-REGISTRY-UNUSED", "suppresses no claim"],
+  "warnings": 1,
+  "tree_files": 2
+}
