@@ -167,6 +167,40 @@ One job, **`ci`**, required on every PR and push to `main`:
    copies, and the README's tree diagram is the fence the defect actually lived
    in. Zero deps, no install — before `pnpm install`; the fixture self-test's
    own header declares its pins.
+   A sixth, always-on node step follows the version-claim gate — **the CLI command
+   set** (`scripts/command-set`, issue #596), moved here from the release rehearsal.
+   That workflow triggers on manifests, the lockfile and its own scripts, but NOT on
+   `packages/cli/src/**`: adding `src/commands/<name>.ts` ran nothing, and no test
+   read that directory, so a command could ship undocumented with a green `ci` while
+   the gate spoke only in the release PR — where the version bump happens to touch
+   `package.json`. It derives the set from the FILENAMES under
+   `packages/cli/src/commands/` via the declared per-file forms (`FILE_DISPLAYS` —
+   one file can dispatch several: `presence.ts` ships `presence` and `release plan`;
+   standalone `export` is a usage error, so `export.ts` ships `export ai-policy`),
+   plus one declared exemption (the `robots` artifact of `export ai-policy`), and
+   asserts BOTH directions
+   over the same three surfaces, with the precision each refusal needs: a command is
+   documented only by a token that IS it — element-exact, after stripping a leading
+   `$`/`pasco` and splitting on the list separators a doc uses — so a compound word
+   (`security-audit`) cannot stand in for `audit`; a declared alias is a SPELLING,
+   accepted only while its command ships (`skills:export` stops counting the moment
+   `skills-export.ts` is gone); and a declared multi-word form beats its first word,
+   so `pasco export profile` is one command and not `export` with an argument. The
+   inverse rule reads invocations only — inline code, a `<code>` element, or a fence
+   line that STARTS with `pasco` — so a fenced shell comment (`# every pasco on
+   PATH`) or a flag is not a command; that precision is why it ships with an empty
+   exception list instead of a guess, and a rename can no longer leave a dead
+   `pasco <verb>` behind. Zero deps, no install; the self-test proves every refusal
+   — the fence-comment case, the dead alias, the dead multi-word form, the compound
+   word, and the unreadable paths — and then runs the gate against this repository.
+   The module never throws across its boundary: an unreadable surface is an
+   `E-COMMAND-SET` violation in the same list, because the rehearsal that calls it
+   before an irreversible publish must keep reporting instead of dying mid-run. The
+   rehearsal calls the same module: one home, two callers. Out of scope, stated: a
+   new command with no CHANGELOG entry (a diff-shaped rule belongs to the preparation
+   step above, not to a PR gate).
+
+
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
    node-only, before install to fail fast: `packages/server` must depend on
@@ -1011,11 +1045,14 @@ know whether it is *complete*, so this preparation is a human step:
    A "published <date>" receipt that predates the version's first commit is an impossible
    claim, not a stale one.
    Every command the tag ships must appear in the landing page's command set AND in the
-   README/USER-GUIDE command lists in the SAME preparation commit — enforced by the
-   `PAGE COMMAND SET` step of `pnpm rehearse:release`, which scans ALL THREE surfaces
-   (`site/index.html` `<code>` tokens, README.md and docs/USER-GUIDE.md code spans)
-   (#531 pass 4: `pasco log` shipped in 0.6.0 undocumented because no gate parsed
-   command sets; pass 5: the gate covers the docs too, so this clause is mechanical).
+   README/USER-GUIDE command lists in the SAME preparation commit — enforced on every PR
+   by `scripts/command-set` (`ci.yml`, §CI), which scans ALL THREE surfaces
+   (`site/index.html` `<code>` tokens, README.md and docs/USER-GUIDE.md code spans) in
+   BOTH directions, and called by `pnpm rehearse:release` from the same module (#531
+   pass 4: `pasco log` shipped in 0.6.0 undocumented because no gate parsed command sets;
+   pass 5: the gate covers the docs too, so this clause is mechanical; #596: it moved to
+   the PR that ships the command, and a surface may no longer teach a command nobody
+   ships).
 4. Commit that preparation to `main`, then `git tag v<version> && git push origin v<version>` —
    the tag push IS the publish (reconciled 2026-10-24; the order of the next steps is
    [§Releasing — the primary path](#releasing--the-primary-path-issue-208): the tag run
