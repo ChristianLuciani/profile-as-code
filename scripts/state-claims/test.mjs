@@ -1702,6 +1702,117 @@ check("the line above is read literally across container edges (pass 16, F5, dec
   );
 });
 
+check("a quoted close-shaped line does not close a top-level gen: region (pass 17, F1)", () => {
+  // Reviewer probes P1a/P1d: the pass-15 F3 top-of-loop close check (and
+  // structureLine's marker branch) tested GEN_CLOSE on quoteStripped
+  // unconditionally, so a `> <!-- /gen -->` line closed a TOP-LEVEL region —
+  // contradicting the header's declared top-level mirror (a `>` line is
+  // literal content, pass 6 F1's seen-line rule). Pre-fix P1a gave
+  // findings=[4] + unclosed=[] (the region closed at the quoted marker and
+  // the later prose was scanned — and a region whose only close-shaped line
+  // was quoted passed WITHOUT the fail-closed E-GATE). The close test now sees
+  // the region's own container view (raw for top-level, quote-stripped for
+  // quoted) at both sites.
+  const topLevel = [
+    "<!-- gen:x -->",
+    "contenido generado cerrado",
+    "> <!-- /gen -->",
+    "prosa con claim cerrado",
+  ].join("\n");
+  const res = scan("docs/ROADMAP.md", topLevel);
+  equal(res.findings.length, 0, "the quoted marker does not close the top-level region");
+  equal(
+    res.unclosed.map((u) => `${u.line}:${u.kind}`).join(","),
+    "1:gen",
+    "the unclosed region fails closed at EOF (no silent bypass)",
+  );
+  // P1d (false-positive direction): content after the quoted marker is no
+  // longer scanned as prose.
+  const fp = [
+    "<!-- gen:x -->",
+    "contenido generado",
+    "> <!-- /gen -->",
+    "línea pendiente aquí",
+  ].join("\n");
+  const res2 = scan("docs/ROADMAP.md", fp);
+  equal(res2.findings.length, 0, "generated content after the quoted marker is not scanned");
+  equal(res2.unclosed.map((u) => `${u.line}:${u.kind}`).join(","), "1:gen", "still fail-closed");
+  // controls: a QUOTED region still closes on its quoted marker (pass 12, F4);
+  // the pass-15 F3 shape (close marker inside a fence at top level) still
+  // registers; the fence mirror (pass 6, F1) is unchanged.
+  const quoted = [
+    "> <!-- gen:x -->",
+    "> contenido generado cerrado",
+    "> <!-- /gen -->",
+    "prosa con claim cerrado",
+  ].join("\n");
+  const res3 = scan("docs/ROADMAP.md", quoted);
+  equal(
+    res3.findings.map((f) => f.line).join(","),
+    "4",
+    "quoted region still closes on its quoted marker",
+  );
+  equal(res3.unclosed.length, 0, "no unclosed for the quoted region");
+  const inFence = [
+    "<!-- gen:demo -->",
+    "```sh",
+    "<!-- /gen -->",
+    "contenido del fence",
+    "```",
+    "prosa con claim cerrado",
+    "<!-- /gen -->",
+    "otra prosa con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", inFence)
+      .findings.map((f) => f.line)
+      .join(","),
+    "6,8",
+    "pass-15 F3 shape unchanged (top-level close inside a fence registers)",
+  );
+  const fenceMirror = ["```sh", "contenido", "> ```", "prosa con claim cerrado"].join("\n");
+  const res4 = scan("docs/ROADMAP.md", fenceMirror);
+  equal(res4.findings.length, 0, "fence mirror unchanged");
+  equal(
+    res4.unclosed.map((u) => `${u.line}:${u.kind}`).join(","),
+    "1:fence",
+    "fence fail-closed unchanged",
+  );
+});
+
+check("the command provenance vocabulary is a closed declared list (pass 17, F2, declared)", () => {
+  // Reviewer probes: rule 10 says "the command that produced the reading" and
+  // the header said "a command on the line", but the regex admits a closed
+  // list of eleven names that no declaration surface named — class 2, two
+  // legitimate readers. Declared resolution (regex comment + header +
+  // AGENTS.md rule 10): the vocabulary is the closed list of eleven commands
+  // (grep, ls, gh, npm, node, pnpm, curl, git, python3, jq, pasco), each with
+  // at least one argument character; an open any-word regex would admit prose
+  // spans and clear claims silently, so widening is a decision. This pin
+  // documents the declared boundary: commands outside the list are refused.
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado según `docker ps`.").findings.length,
+    1,
+    "declared: a command outside the closed list is refused",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado según `make test`.").findings.length,
+    1,
+    "declared: make is outside the list",
+  );
+  // controls: listed commands with arguments still clear.
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado según `git status`.").findings.length,
+    0,
+    "git still clears",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El issue está cerrado según `pasco doctor`.").findings.length,
+    0,
+    "pasco still clears",
+  );
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

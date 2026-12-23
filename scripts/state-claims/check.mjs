@@ -25,7 +25,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   3. provenance on the line: the claim names where a reader can check it —
  *      an issue/PR reference, a path the commit carries (a tracked file, or a
  *      directory holding tracked files — checked against the tracked set,
- *      pass 3 F1), or a command on the line. Declared limit (pass 6, F7):
+ *      pass 3 F1), or a command on the line — a backticked invocation whose
+ *      name is in the CLOSED declared vocabulary of eleven commands (grep,
+ *      ls, gh, npm, node, pnpm, curl, git, python3, jq, pasco) with at least
+ *      one argument character (pass 5, F2; the closed list is declared here,
+ *      in the regex comment and in AGENTS.md rule 10 — pass 17, F2; widening
+ *      it is a decision, not a default, because an open any-word regex would
+ *      admit prose spans and clear claims silently). Declared limit (pass 6, F7):
  *      provenance is LINE-scoped, not claim-scoped — a backticked command
  *      with arguments anywhere on the line clears that line's claims, so the
  *      command is not proven to have produced the reading; the lexical gate
@@ -159,6 +165,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     Bounding the base case to the same block is a decision, not a default
  *     (0 live impact either way: the only quoted status line in the corpus
  *     clears by its own line).
+ *   - gen: region close tests see the region's OWN container view (pass 17,
+ *     F1): the quote-stripped line for a quoted region, the raw line for a
+ *     top-level one — mirroring the pass-6 F1 seen-line rule for top-level
+ *     fences, so a `>`-led close-shaped line is literal content and does not
+ *     close a top-level region (which then runs to its real close or fails
+ *     closed as unclosed at EOF). Both close-test sites (the top-of-loop
+ *     check and structureLine's marker branch) use the same view.
+ *   - the command provenance vocabulary is CLOSED and declared (pass 17, F2):
+ *     eleven names — grep, ls, gh, npm, node, pnpm, curl, git, python3, jq,
+ *     pasco — each needing at least one argument character. Named here, in
+ *     the regex comment and in AGENTS.md rule 10; an open any-word regex
+ *     would admit prose spans and clear claims silently, so widening is a
+ *     decision. Bare subcommand forms (`build --view`, `audit --json`) are
+ *     not admitted as command provenance; the live rows that cite them clear
+ *     via co-occurring legal forms (measured at `7369cf8`: ROADMAP.md:21,
+ *     README.md:156).
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
@@ -236,6 +258,13 @@ const PROVENANCE = [
   // claim-scoped — declared limit, see the header (pass 6, F7).
   // Pass 5, F2: at least one argument character after the name — a bare
   // command word (`ls`) produces no reading and clears nothing.
+  // Pass 17, F2: the command vocabulary is a CLOSED declared list (these
+  // eleven names), named here, in the header and in AGENTS.md rule 10. An
+  // open any-word regex would admit prose spans (a backticked `the command`)
+  // and clear claims silently — the harmful direction for this gate — so
+  // widening the list is a decision, not a default. Bare subcommand forms the
+  // corpus cites (`build --view`, `audit --json`) are NOT admitted as command
+  // provenance; those rows clear via co-occurring legal forms.
   /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b\s+\S[^`]*`/i,
 ];
 
@@ -521,7 +550,16 @@ export function scanSurface(file, source, tracked) {
     // against the header's fail-closed invariant. GEN_OPEN still requires
     // fence === null (inside structureLine): a doc can SHOW an opening
     // marker inside a fenced example without opening a region.
-    if (genOpenAt !== null && GEN_CLOSE.test(quoteStripped)) {
+    // Pass 17, F1: the close test sees the region's OWN container view — the
+    // quote-stripped line for a QUOTED region (pass 12, F4), the RAW line for
+    // a TOP-LEVEL one, mirroring the pass-6 F1 seen-line rule for top-level
+    // fences and the header's declared top-level mirror: a `>`-led line is
+    // literal content and does not close a top-level region. The old
+    // unconditional quoteStripped test let a `> <!-- /gen -->` line close a
+    // TOP-LEVEL region — generated content after it was scanned as prose
+    // (false positives) and a region whose only close-shaped line was quoted
+    // passed without the fail-closed E-GATE (silent bypass).
+    if (genOpenAt !== null && GEN_CLOSE.test(genInQuote ? quoteStripped : raw)) {
       genOpenAt = null;
       genInQuote = false;
       inGen = false;
@@ -652,7 +690,10 @@ export function scanSurface(file, source, tracked) {
         if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
         genOpenAt = i + 1;
         genInQuote = inQuote; // pass 14, F1
-      } else if (fence === null && GEN_CLOSE.test(quoteStripped)) {
+      } else if (fence === null && GEN_CLOSE.test(genInQuote ? quoteStripped : raw)) {
+        // Pass 17, F1: same container view as the top-of-loop close check —
+        // raw for a top-level region (a `>`-led close-shaped line is literal
+        // content and does not close it), quote-stripped for a quoted region.
         genOpenAt = null;
         genInQuote = false; // pass 14, F1
       }

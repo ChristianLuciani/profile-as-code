@@ -106,7 +106,10 @@ per-user private repo (`profile-data`), scaffolded from the template
     of three legal forms, defined here and enforced by `scripts/state-claims`: an
     `evidence:` anchor with its sha, a `gen:` block that re-derives the figure, or
     a pointer to the claim's home (issue, path, or the command that produced the
-    reading — `pasco` included). Cita con fecha + sha o genera; no parafrasees el
+    reading — `pasco` included; the command form is a closed declared vocabulary
+    of eleven names — grep, ls, gh, npm, node, pnpm, curl, git, python3, jq,
+    pasco — each with at least one argument character; widening the list is a
+    decision, not a default, pass 17 F2). Cita con fecha + sha o genera; no parafrasees el
     tracker. The enforcement's exact semantics are part of this rule and live in
     the gate (`scripts/state-claims/check.mjs` — its header plus the code
     comments that carry each mechanism): fenced code blocks are
