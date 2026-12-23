@@ -32,7 +32,9 @@
  *     names a path outside the corpus — a record entry there would verify
  *     nothing (`fail-registry-invalid`, `fail-registry-record-out-of-scope`);
  *   - an entry that suppresses no claim warns without failing
- *     (`pass-record-unused`);
+ *     (`pass-record-unused`); a `canonicalSurfaces` entry whose document states
+ *     no version the gate can see warns the same way (`pass-surface-unused`,
+ *     pass 5 F1 — the hits counter now covers all three registry lists);
  *   - a tree with no CLI manifest fails closed rather than verifying nothing
  *     (`fail-no-manifest`);
  *   - a `canonicalSurfaces` entry that is not a live document is refused
@@ -140,12 +142,17 @@ for (const name of cases) {
   const result = spawnSync(
     process.execPath,
     [checkPath, "--root", treeDir, "--registry", registryPath, "--walk"],
-    // Bounded like the gate's own subprocess calls (PR #595 review pass 3, F6):
-    // an overflow or a hang fails as itself, not as a confusing null status.
+    // Bounded like the gate's own subprocess calls (PR #595 review pass 3, F6).
     { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },
   );
   const output = `${result.stdout}${result.stderr}`;
   const problems = [];
+  // Pass 5, F4: on timeout/ENOBUFS spawnSync returns status null with the
+  // cause only in result.error — name it here instead of reporting a
+  // confusing "exit null != expected N".
+  if (result.error !== undefined) {
+    problems.push(`spawnSync failed as itself: ${result.error.message}`);
+  }
   if (result.status !== expect.exit) {
     problems.push(`exit ${result.status} != expected ${expect.exit}`);
   }

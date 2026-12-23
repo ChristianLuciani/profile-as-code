@@ -37,7 +37,10 @@
  *        user-facing on-ramp — and the failure message teaches the canonical
  *        form to write instead. `registry.json` is the ratchet: a surface
  *        enters it when it starts stating the version and leaves it when the
- *        claim leaves the surface.
+ *        claim leaves the surface — and an entry whose surface states no
+ *        version the gate can see warns (`W-REGISTRY-UNUSED`), so the
+ *        canonical list cannot rot silently either (pass 5, F1: the hits
+ *        counter now covers all three lists).
  *
  * The BOUNDARY of what R2 counts as a version is declared here, not left as a
  * regex side effect (PR #595 review F1, pass 3 F2): a bare `X.Y.Z`/`vX.Y.Z`
@@ -468,7 +471,7 @@ function readDocument(root, rel) {
  */
 function inspect({ rel, text, versions, cliVersion, canonical, allow, record, findings }) {
   const lines = text.split("\n");
-  const counts = { claims: 0, suppressed: 0 };
+  const counts = { claims: 0, suppressed: 0, bare: 0 };
   for (const [index, line] of lines.entries()) {
     let stripped = line;
     for (const match of line.matchAll(CLAIM)) {
@@ -501,6 +504,10 @@ function inspect({ rel, text, versions, cliVersion, canonical, allow, record, fi
     }
     if (!canonical) continue;
     for (const match of stripped.matchAll(BARE)) {
+      // A stated version is a hit for the surface whatever its verdict —
+      // tolerated, exempt or stale (pass 5, F1: the hits counter feeds the
+      // canonicalSurfaces anti-rot warn).
+      counts.bare += 1;
       if (match[1] === cliVersion) continue;
       const exempt = allow.find((entry) => entry.form === match[1]);
       if (exempt !== undefined) {
@@ -562,6 +569,7 @@ export function check(options = {}) {
     counters.claims += counts.claims;
     counters.suppressed += counts.suppressed;
     if (record !== undefined) record.hits += counts.suppressed;
+    if (surface !== undefined) surface.hits += counts.claims + counts.bare;
   }
 
   for (const entry of registry.records) {
@@ -572,6 +580,11 @@ export function check(options = {}) {
     }
   }
   for (const entry of registry.canonicalSurfaces) {
+    if (entry.hits === 0) {
+      const warning = `${RULES.registryUnused}: "canonicalSurfaces" entry ${JSON.stringify(entry.path)} states no version the gate can see — remove it or fix its path`;
+      warnings.push(warning);
+      messages.push(warning);
+    }
     for (const form of entry.allow) {
       if (form.hits === 0) {
         const warning = `${RULES.registryUnused}: "allow" form ${JSON.stringify(form.form)} on ${JSON.stringify(entry.path)} matches no bare version — remove it or fix the form`;
