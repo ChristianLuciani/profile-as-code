@@ -3,8 +3,10 @@
   "contains": [
     "E-DOC-CLAIM-UNKNOWN",
     "docs/GUIDE.md:1",
+    "docs/GUIDE.md:2",
     "@profile-as-code/ghost_pkg",
-    "@profile-as-code/ghost.pkg"
+    "@profile-as-code/ghost.pkg",
+    "@profile-as-code/GHOST"
   ],
   "tree_files": 2
 }

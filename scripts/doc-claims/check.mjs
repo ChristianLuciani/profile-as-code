@@ -213,12 +213,17 @@ const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "covera
  *  F2: the prerelease/build suffix may not END in a dot — the old class
  *  swallowed a sentence-final period (`0.6.0-beta.` captured with the dot
  *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. Pass 10,
- *  F1: the package-name class mirrors npm's grammar (`[a-z0-9._~-]+` — dots,
- *  underscores and tildes are valid in names); the narrower `[a-z0-9-]+` let
- *  a canonical-shaped token whose name fell outside it match NEITHER CLAIM
- *  nor MALFORMED — silent corpus-wide, against the fail-closed promise. */
+ *  F1: the package-name class mirrors npm's grammar (dots, underscores and
+ *  tildes are valid in names); the narrower `[a-z0-9-]+` let a
+ *  canonical-shaped token whose name fell outside it match NEITHER CLAIM
+ *  nor MALFORMED — silent corpus-wide, against the fail-closed promise.
+ *  Pass 11, F4: the class also admits UPPERCASE (legacy npm names carry
+ *  it) — an uppercase-named token now matches CLAIM and fails UNKNOWN
+ *  (fail-closed) instead of matching neither regex silently; npm forbids
+ *  uppercase in NEW names, so the live risk was ~0, but the boundary is now
+ *  declared here rather than ambiguous. */
 const CLAIM =
-  /@profile-as-code\/([a-z0-9._~-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
+  /@profile-as-code\/([a-zA-Z0-9._~-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
 /** A canonical-shaped token that starts like a dotted version but is not a
  *  well-formed claim (pass 7, F2; pass 8, F1 anchor): optional `v`, digits,
@@ -226,8 +231,8 @@ const CLAIM =
  *  digit; `@2fa` has no dot after the digits) while `v0.5.0.1`, `0.6` and
  *  `0.6.0beta` are all caught. Runs on the line AFTER well-formed claims
  *  were stripped, so it sees only what CLAIM could not read whole. Its name
- *  class mirrors CLAIM's (pass 10, F1). */
-const MALFORMED = /@profile-as-code\/[a-z0-9._~-]+@v?\d+\.[^\s`]*/g;
+ *  class mirrors CLAIM's (pass 10, F1; pass 11, F4 uppercase). */
+const MALFORMED = /@profile-as-code\/[a-zA-Z0-9._~-]+@v?\d+\.[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
@@ -462,13 +467,18 @@ function trackedMarkdown(root) {
 
 /**
  * Every Markdown file under `root`, sorted: the walk for a tree outside version control.
- * Directories are entered by REALPATH once (PR #595 review F4): the walk follows
- * symlinked directories on purpose, and without the visited set a symlink cycle
- * recursed without bound until the stack blew. Pass 10, F3: a symlink whose
- * realpath ESCAPES the root is not followed — it is not part of the tree being
+ * Directories are entered by REALPATH once (PR #595 review F4): without the
+ * visited set a symlink cycle recursed without bound until the stack blew —
+ * the set stays as defense-in-depth. Pass 10, F3: a symlink whose realpath
+ * ESCAPES the root is not followed — it is not part of the tree being
  * verified, and following it would read documents outside the repo under a
- * lexically in-scope path. Contained symlinks (the cycle fixture
- * `docs/loop -> ..`) still work.
+ * lexically in-scope path. Pass 11, F2: a symlinked DIRECTORY is not
+ * descended into at all — git tracks the link, never through it, so the
+ * index enumeration cannot see such content and following it made the two
+ * enumerations disagree (lexically order-dependent, via the visited set).
+ * Symlinked FILES still count (git tracks them; the index sees them), and a
+ * contained link to a directory (the cycle fixture `docs/loop -> ..`) is
+ * simply skipped, which terminates the cycle by construction.
  */
 function walkMarkdown(dir, root, acc = [], visited = new Set()) {
   let real;
@@ -503,17 +513,26 @@ function walkMarkdown(dir, root, acc = [], visited = new Set()) {
         } catch {
           base = path.resolve(root);
         }
+        // Pass 10, F3: a link whose realpath escapes the root is not part of
+        // the tree being verified.
         if (target !== base && !target.startsWith(base + path.sep)) continue;
+        // Pass 11, F2: a symlinked DIRECTORY is not descended into. Git
+        // tracks the link, never through it, so the index enumeration cannot
+        // see such content — following it made the two enumerations disagree
+        // (and lexically order-dependent: the visited realpath set let an
+        // alias sorting before its target swallow the target's own path).
+        // Symlinked FILES still count: git tracks them and the index sees
+        // them, so both enumerations agree on them.
+        let isDirTarget = false;
+        try {
+          isDirTarget = statSync(full).isDirectory();
+        } catch {
+          isDirTarget = false;
+        }
+        if (isDirTarget) continue;
       }
     }
-    let isDir = entry.isDirectory();
-    if (!isDir && entry.isSymbolicLink()) {
-      try {
-        isDir = statSync(full).isDirectory();
-      } catch {
-        isDir = false;
-      }
-    }
+    const isDir = entry.isDirectory();
     if (isDir) walkMarkdown(full, root, acc, visited);
     else if (entry.name.endsWith(".md")) {
       acc.push(path.relative(root, full).split(path.sep).join("/"));
@@ -554,7 +573,28 @@ export function corpus(root, walk) {
   const enumerated = walk ? null : trackedMarkdown(root);
   const files =
     enumerated !== null && enumerated.length > 0 ? enumerated : walkMarkdown(root, root);
-  return files.filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel)).sort();
+  // Pass 11, F1: the index enumeration lists LEXICAL paths, so a committed
+  // symlink (`docs/leak.md -> /fuera/secret.md`) reached readDocument with no
+  // containment — its target outside the root was read and judged (CI runs
+  // this path; the walk already skipped such links, pass 10 F3, so the two
+  // enumerations disagreed on the same tree and the verdict depended on the
+  // machine, not the commit). BOTH enumerations now run the same containment
+  // predicate: a file whose realpath escapes the root is not part of the
+  // tree being verified. Unreadable paths stay in (readDocument's GateError
+  // keeps the read fail-closed).
+  let base = null;
+  const insideRoot = (rel) => {
+    try {
+      if (base === null) base = realpathSync(root);
+      const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+      return realpathSync(path.join(root, rel)).startsWith(prefix);
+    } catch {
+      return true;
+    }
+  };
+  return files
+    .filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel) && insideRoot(rel))
+    .sort();
 }
 
 function readDocument(root, rel) {

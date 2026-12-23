@@ -85,6 +85,7 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -432,6 +433,14 @@ function symlinkEscapeCase() {
     });
     return { status: result.status, output: `${result.stdout}${result.stderr}` };
   };
+  // Bounded like every other spawnSync in this file (pass 6, F2).
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: copy,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    });
   const problems = [];
   try {
     cpSync(path.join(source, "tree"), copy, { recursive: true });
@@ -449,6 +458,26 @@ function symlinkEscapeCase() {
         `out-of-root symlink changed the verdict (status ${escaped.status} vs baseline ${baseline.status}) — the walk must not read outside the root:\n${escaped.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
       );
     }
+    // Pass 11, F1: the INDEX path (the CI default) must skip the same link —
+    // a committed symlinked .md whose target lives outside the root was read
+    // and judged there, so the two enumerations disagreed on the same tree.
+    symlinkSync(path.join(outside, "evil.md"), path.join(copy, "docs", "leak.md"));
+    if (git("init", "-q").status !== 0 || git("add", "-A").status !== 0) {
+      problems.push("git init/add failed — the index-path pin needs a real repository");
+    } else {
+      const indexed = run(["--registry", registryPath]);
+      const walked = run(["--registry", registryPath, "--walk"]);
+      if (indexed.status !== baseline.status || indexed.output !== baseline.output) {
+        problems.push(
+          `index path read outside the root (status ${indexed.status} vs baseline ${baseline.status}):\n${indexed.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
+        );
+      }
+      if (walked.output !== indexed.output) {
+        problems.push(
+          `index path and walk disagree on the escaped tree:\n${indexed.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`,
+        );
+      }
+    }
   } finally {
     rmSync(copy, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
@@ -457,11 +486,82 @@ function symlinkEscapeCase() {
     failed += 1;
     console.error(`FAIL symlink-escape pin: ${problems.join("; ")}`);
   } else {
-    console.log("ok   symlink-escape pin (out-of-root symlink adds no document)");
+    console.log(
+      "ok   symlink-escape pin (out-of-root symlink adds no document, both enumerations)",
+    );
   }
 }
 
 symlinkEscapeCase();
+
+/**
+ * Pass 11, F2: a symlinked directory is not descended into — git tracks the
+ * link, never through it, so the index cannot see such content and following
+ * it made the two enumerations disagree (lexically order-dependent: the
+ * visited realpath set let an alias sorting before its target swallow the
+ * target's own path). The pin builds a tree whose `docs/amirror -> zreal`
+ * directory alias sorts BEFORE its in-scope target directory and asserts
+ * both enumerations report the target's own path and agree byte-for-byte.
+ */
+function symlinkAliasCase() {
+  const source = path.join(fixturesDir, "fail-stale-canonical");
+  const repo = mkdtempSync(path.join(tmpdir(), "doc-claims-alias-"));
+  const run = (args) => {
+    const result = spawnSync(process.execPath, [checkPath, "--root", repo, ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    });
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), repo, { recursive: true });
+    const registryPath = path.join(repo, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    // An in-scope target DIRECTORY whose name sorts AFTER the alias that
+    // points at it.
+    mkdirSync(path.join(repo, "docs", "zreal"), { recursive: true });
+    cpSync(path.join(repo, "docs", "GUIDE.md"), path.join(repo, "docs", "zreal", "GUIDE.md"));
+    symlinkSync("zreal", path.join(repo, "docs", "amirror"), "dir");
+    if (git("init", "-q").status !== 0 || git("add", "-A").status !== 0) {
+      problems.push("git init/add failed — the alias pin needs a real repository");
+    } else {
+      const indexed = run(["--registry", registryPath]);
+      const walked = run(["--registry", registryPath, "--walk"]);
+      if (indexed.output !== walked.output) {
+        problems.push(
+          `index path and walk disagree on the aliased tree:\n${indexed.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`,
+        );
+      }
+      if (walked.output.includes("amirror")) {
+        problems.push(
+          "the walk reported the alias path — a symlinked directory must not be descended into",
+        );
+      }
+      if (!walked.output.includes("zreal")) {
+        problems.push("the walk lost the target's own path — the corpus must keep docs/zreal/");
+      }
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL symlink-alias pin: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   symlink-alias pin (symlinked dir not descended; enumerations agree)");
+  }
+}
+
+symlinkAliasCase();
 
 /**
  * The drift guard (PR #595 review pass 4, F1). This gate's corpus mirrors
