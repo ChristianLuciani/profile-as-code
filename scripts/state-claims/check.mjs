@@ -74,7 +74,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     future-row risk, not a live miss. Widening the vocabulary is a
  *     decision, not a default (pass 3 F2 removed the two English patterns
  *     that contradicted this declaration and flagged legitimate dated
- *     citations);
+ *     citations). Pass 11, F4: this list is MIRRORED in AGENTS.md rule 10 —
+ *     the two surfaces agree today and a mechanical drift guard between them
+ *     is an open declared trade-off (the PR body carries it);
  *   - the emoji heuristic cannot yet tell a STATUS table from a COMPARISON
  *     table (a "✅ Native" feature cell reads like a status row) — the
  *     TOML-SUPPORT.md findings are comparison cells, and refining the
@@ -131,8 +133,10 @@ const ALLOWLIST_REL = "scripts/state-claims/allowlist.json";
 const STATUS_WORD =
   /\b(mergead[oa]s?|cerrad[oa]s?|abiert[oa]s?|pendientes?|verificado 20\d\d)\b|\bnpm view\b[^\n]*\u2192/i;
 
-/** The status EMOJI asserts state only in a status context (a table row, or next
- *  to a status word): `\u2705 **\`pasco validate\`**` is a feature bullet, and
+/** The status EMOJI asserts state only in a status context — a table row or a
+ *  pipe-led line, isClaim's context carve-out (pass 11, F4: the old comment
+ *  said "next to a status word", a clause STATUS_WORD's early return makes
+ *  unreachable): `\u2705 **\`pasco validate\`**` is a feature bullet, and
  *  treating it as state made the gate fail on a product description. A table row
  *  is GFM's, leading pipe optional (pass 3 F7a: body rows without it were
  *  invisible); the warning sign matches with or without the variation selector
@@ -334,12 +338,25 @@ export function scanSurface(file, source, tracked) {
     const quoted = stripped !== lines[i];
     const hasPipe = stripped.includes("|");
     if (!inTable) {
-      const next = i + 1 < lines.length ? lines[i + 1].replace(/^(\s*>\s?)+/, "") : "";
+      const nextRaw = i + 1 < lines.length ? lines[i + 1] : "";
+      const next = nextRaw.replace(/^(\s*>\s?)+/, "");
+      const nextQuoted = next !== nextRaw;
       if (
         hasPipe &&
         next.includes("|") &&
         DELIM.test(next) &&
-        countCells(stripped) === countCells(next)
+        countCells(stripped) === countCells(next) &&
+        // Pass 11, F1: the OPENING condition now mirrors the continuation one
+        // — the delimiter must share the header's container (a blockquote
+        // interrupts the paragraph: a quoted delimiter never opens a
+        // top-level table, nor vice versa) and neither line may be indented
+        // 4+ (indented code cannot interrupt a paragraph, so it is never a
+        // table header or delimiter). The old shape-only opening marked such
+        // a header line headerRow and skipped its status words — a silent
+        // false negative (0 live occurrences measured at `65f8f65`).
+        nextQuoted === quoted &&
+        indentOf(next) < 4 &&
+        indentOf(stripped) < 4
       ) {
         inTable = true;
         tableInQuote = quoted;
@@ -407,6 +424,19 @@ export function scanSurface(file, source, tracked) {
     // spaces) — a block boundary the fenceOpen-only guard never saw.
     const lastTick = raw.lastIndexOf("`");
     const firstTickNext = i + 1 < lines.length ? lines[i + 1].indexOf("`") : -1;
+    // Pass 11, F3: no join across a container edge. A next line that opens a
+    // blockquote the current line is not in, or a list the current line does
+    // not carry, is a block boundary (CommonMark: the container interrupts
+    // the paragraph) — and the marker text (`> `, `- `) falling inside the
+    // joined string matched a command that exists in no render: phantom
+    // provenance clearing the claim. Quote-status changes refuse in BOTH
+    // directions: inside a `>` paragraph a wrap never clears anyway (rule
+    // 10 — the markers stay attached and break the token), so refusing is
+    // consistent, not a new false positive. The above-join carries the
+    // mirrored guard below.
+    const nextRawLine = i + 1 < lines.length ? lines[i + 1] : "";
+    const quoteEdge = /^\s*>/.test(nextRawLine) !== /^\s*>/.test(raw);
+    const listEdge = LIST_MARKER.test(nextRawLine) && !LIST_MARKER.test(raw);
     const crossingNoSpace =
       lastTick >= 0 && firstTickNext >= 0
         ? raw.slice(lastTick) + lines[i + 1].slice(0, firstTickNext + 1)
@@ -417,10 +447,22 @@ export function scanSurface(file, source, tracked) {
         : "";
     const logical =
       ticks % 2 === 1 &&
-      nextTicks % 2 === 1 &&
+      // Pass 11, F2: the join is gated on the EDGE runs, not full-line
+      // parity — per CommonMark run-pairing the claim line's unpaired last
+      // run pairs with the next line's FIRST run whatever the next line's
+      // total parity, so a legal wrap whose continuation line also carries a
+      // balanced span (even total) was refused: a false positive on a
+      // citation rule 10 declares legal (the "costs one edit" mitigation did
+      // not apply — the citation was already present). The crossing-span
+      // construction still stops at the next line's FIRST run, so a citation
+      // living entirely below (pass 10, F1) does not clear, and 0 backticks
+      // below (pass 8, F4) still refuses via firstTickNext < 0.
+      nextTicks >= 1 &&
       i + 1 < lines.length &&
       fenceOpen(nextStripped) === null &&
-      indentOf(nextStripped) < 4
+      indentOf(nextStripped) < 4 &&
+      !quoteEdge &&
+      !listEdge
         ? [raw, crossingNoSpace, crossingSpace]
         : [raw];
 
@@ -542,13 +584,24 @@ export function scanSurface(file, source, tracked) {
     // BELOW the claim word was a false positive).
     const aboveRaw = i > 0 ? lines[i - 1] : "";
     const aboveTicks = (aboveRaw.match(/`/g) ?? []).length;
+    // Pass 11, F3 (mirrored): the same container-edge guard as the down-join
+    // — a quote-status change between the two lines, or this line opening a
+    // list the line above does not carry, is a block boundary, and the full
+    // joined string would otherwise read a citation across it.
+    const aboveQuoteEdge = /^\s*>/.test(aboveRaw) !== /^\s*>/.test(raw);
+    const aboveListEdge = LIST_MARKER.test(raw) && !LIST_MARKER.test(aboveRaw);
     // Pass 5, F4: the above-join also stops at a block boundary — if this line
     // opens a fence, its backticks open a block, not an inline span.
     const above =
       aboveTicks % 2 === 1 &&
-      ticks % 2 === 1 &&
+      // Pass 11, F2: edge-run gating, mirrored — the line above's unpaired
+      // last run pairs with THIS line's first run whatever this line's total
+      // parity, so an even-tick claim line no longer refuses a legal wrap.
+      ticks >= 1 &&
       i > 0 &&
       fenceOpen(quoteStripped) === null &&
+      !aboveQuoteEdge &&
+      !aboveListEdge &&
       // Pass 7, F2: the join only crosses between two PROSE lines — the above
       // line must not be fence-shaped (a close line's three backticks have an
       // odd count and would complete a phantom token; pass 5, F4 guarded the

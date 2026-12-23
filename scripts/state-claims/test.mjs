@@ -1010,6 +1010,109 @@ check("--root with an empty value is refused (pass 10, F3)", () => {
   }
 });
 
+check("the table opening mirrors the continuation guards (pass 11, F1)", () => {
+  // A pipe line followed by a delimiter-shaped line that does NOT share its
+  // container, or with either line indented 4+, is prose per CommonMark (a
+  // blockquote interrupts the paragraph; indented code cannot) — the old
+  // shape-only opening marked such a header headerRow and skipped its status
+  // words: a silent false negative.
+  const quotedDelim = ["| El issue está cerrado |", "> |---|"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", quotedDelim).findings.length,
+    1,
+    "a quoted delimiter does not open a top-level table",
+  );
+  const indentedDelim = ["| El issue está cerrado |", "    |---|"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", indentedDelim).findings.length,
+    1,
+    "an indented delimiter does not open a table",
+  );
+  const indentedHeader = ["    | El issue está cerrado |", "|---|"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", indentedHeader).findings.length,
+    1,
+    "an indented header line is prose, not a table header",
+  );
+  // controls: real tables still open on both containers
+  const topLevel = ["| El issue está cerrado |", "|---|"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", topLevel).findings.length,
+    0,
+    "control: a top-level pair still opens (header row is not a claim)",
+  );
+  const quotedPair = ["> | El issue está cerrado |", "> |---|"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", quotedPair).findings.length,
+    0,
+    "control: a quoted pair still opens inside the quote",
+  );
+});
+
+check("the wrap join gates on the edge runs, not full-line parity (pass 11, F2)", () => {
+  // Per CommonMark run-pairing the claim line's unpaired last run pairs with
+  // the next line's FIRST run whatever the next line's total parity — the old
+  // full-line parity gate refused a legal wrap whose continuation line also
+  // carried a balanced span (even total): a false positive on a citation
+  // rule 10 declares legal.
+  const downEven = ["El issue está cerrado. Ver `docs/", "ROADMAP.md`, ver `otro`"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", downEven).findings.length,
+    0,
+    "down-join: an even-tick continuation still clears a legal wrap",
+  );
+  const upEven = ["Ver `docs/ROAD", "MAP.md` y `a` y `b — el issue está cerrado"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", upEven).findings.length,
+    0,
+    "above-join: an even-tick claim line still clears a legal wrap",
+  );
+  // controls: a citation entirely below still does not clear (pass 10, F1)
+  const belowOnly = ["El issue está cerrado `", "ver `x` #123 `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", belowOnly).findings.length,
+    1,
+    "control: a below-only citation still does not clear",
+  );
+  // and a never-closing span (0 backticks below) still refuses (pass 8, F4)
+  const neverClosing = ["El issue está cerrado `docs/ROADMAP.md", "sin backticks abajo"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", neverClosing).findings.length,
+    1,
+    "control: a never-closing span still refuses",
+  );
+});
+
+check("the wrap join refuses container edges (pass 11, F3)", () => {
+  // A next line opening a blockquote or a list is a block boundary — the
+  // marker text falling inside the joined string matched a command that
+  // exists in no render: phantom provenance clearing the claim. The
+  // continuation lines carry an ODD backtick count so the pre-fix parity
+  // gate did fire the join (A/B-verified: pre-fix 0 findings, post-fix 1).
+  const quoteOpen = ["El issue está cerrado `npm view x", "> `docs/ROADMAP.md` y `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", quoteOpen).findings.length,
+    1,
+    "a quote-opening next line is a block boundary",
+  );
+  const listOpen = ["El issue está cerrado `npm view x", "- item `docs/ROADMAP.md` y `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", listOpen).findings.length,
+    1,
+    "a list-opening next line is a block boundary",
+  );
+  // controls: a same-paragraph wrap still clears, and an in-quote wrap still
+  // does not (rule 10 — the markers stay attached and break the token)
+  const legal = ["El issue está cerrado. Ver `docs/", "ROADMAP.md` y sigue."].join("\n");
+  equal(scan("docs/ROADMAP.md", legal).findings.length, 0, "control: legal wrap still clears");
+  const inQuote = ["> El issue está cerrado. Ver `docs/", "> ROADMAP.md` y sigue."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", inQuote).findings.length,
+    1,
+    "control: an in-quote wrap still does not clear",
+  );
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);
