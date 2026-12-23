@@ -223,6 +223,7 @@ export {
   contactPointLd,
   DEFAULT_LINK_ROLE,
   entityId,
+  isProfilePageHandle,
   linkRole,
   linksWithRole,
   sameAsUrls,

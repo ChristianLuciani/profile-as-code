@@ -115,8 +115,7 @@ export function entityId(identity: Identity | undefined): string | undefined {
 export function sameAsUrls(profile: Profile): string[] {
   const identity = profile.identity;
   const claimed = (profile.socialHandles ?? [])
-    .filter((h) => h.status === "claimed" && h.url !== undefined)
-    .filter((h) => h.platform !== "whatsapp" && h.platform !== "whatsapp-personal")
+    .filter((h) => h.status === "claimed" && h.url !== undefined && isProfilePageHandle(h))
     .map((h) => h.url as string);
 
   // The `@id` is never an "also" (this module's own contract): a claimed handle can
@@ -128,6 +127,21 @@ export function sameAsUrls(profile: Profile): string[] {
   return [...linksWithRole(identity, "realization"), ...claimed]
     .filter((url) => url !== id)
     .filter((url, index, all) => all.indexOf(url) === index);
+}
+
+/**
+ * D35 (v2.1, #571/#563 decision 2): whether a socialHandles row's URL is a
+ * profile-page reference. A claimed `whatsapp`/`whatsapp-personal` handle URL
+ * (wa.me) is a telephone contact channel, not a profile page that indicates the
+ * entity — it never contributes a profile-URL surface. ONE home for the platform
+ * list: `sameAsUrls` and `geo/sameas-coverage` consume this predicate; any future
+ * consumer delegates here, never re-implements the list. The exclusion is by
+ * PLATFORM, not by host — no URL heuristic lives in the engine. `identity.links[]`
+ * rows are NOT covered: they are free-form and gated solely by D34's `visibility`
+ * field (D34's rejected alternatives; PR #601 review F2 scoping).
+ */
+export function isProfilePageHandle(handle: { platform: string }): boolean {
+  return handle.platform !== "whatsapp" && handle.platform !== "whatsapp-personal";
 }
 
 /**

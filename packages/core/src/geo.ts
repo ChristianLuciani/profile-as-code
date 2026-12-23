@@ -42,7 +42,7 @@
  */
 
 import { driftCheck } from "./drift.js";
-import { linksWithRole, sameAsUrls, structuredData } from "./structured-data.js";
+import { isProfilePageHandle, linksWithRole, sameAsUrls, structuredData } from "./structured-data.js";
 import type {
   GeoBasisVersion,
   GeoCheck,
@@ -464,7 +464,8 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       // set is empty, i.e. score a signal it does not emit.
       //
       // The rationale applies in BOTH directions (v1.6 review, F9): it counts only
-      // `links[]`, while the emitted `sameAs` also carries claimed `socialHandles[].url`.
+      // `links[]`, while the emitted `sameAs` also carries claimed `socialHandles[].url`
+      // (except `whatsapp*` handle URLs — D35, `isProfilePageHandle`).
       // A profile can therefore reach 5/5 here with fewer than 5 emitted URLs (or score
       // under 5 with more) — this check measures the SSOT-declared realization set, not
       // the JSON-LD array. Kept as-is deliberately: handles are a brand-flavor construct
@@ -643,13 +644,15 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       // WARN: the emitted set is measured all-or-nothing — a claimed handle
       // whose URL the assembler removed (the @id duplicate) is a resolveable
       // failure; counting partial would flatter a blocked set.
+      // D35 (PR #601 review): claimed whatsapp*/wa.me handles are excluded from
+      // sameAs by design (isProfilePageHandle) — never counted as missing.
       severity: "warn",
       score: (() => {
         const realizations = linksWithRole(identity, "realization");
         if (realizations.length < 3) return 0;
         const emitted = sameAsUrls(profile);
         const claimed = (profile.socialHandles ?? [])
-          .filter((h) => h.status === "claimed" && h.url !== undefined)
+          .filter((h) => h.status === "claimed" && h.url !== undefined && isProfilePageHandle(h))
           .map((h) => h.url as string);
         return claimed.every((url) => emitted.includes(url)) ? 1 : 0;
       })(),
@@ -662,7 +665,10 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
         const missing = (profile.socialHandles ?? [])
           .filter(
             (h) =>
-              h.status === "claimed" && h.url !== undefined && !emitted.includes(h.url as string),
+              h.status === "claimed" &&
+              h.url !== undefined &&
+              isProfilePageHandle(h) &&
+              !emitted.includes(h.url as string),
           )
           .map((h) => `${h.platform}`);
         return missing.length > 0

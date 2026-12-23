@@ -619,6 +619,16 @@ links:
     const c3 = find(geoCheck(load(ws({ "identity.yaml": fewBody }))), "geo/sameas-coverage");
     expect(c3?.score).toBe(0);
     expect(c3?.detail).toContain("1 role: realization link");
+    // D35 (PR #601 review): a claimed whatsapp handle is excluded from sameAs by
+    // design, so geo must not count it as missing — no false WARN.
+    const waBody = `- platform: whatsapp\n  handle: "593991234567"\n  status: claimed\n  url: https://wa.me/593991234567\n`;
+    const c4 = find(
+      geoCheck(load(ws({ "identity.yaml": IDENTITY_BODY, "socialHandles.yaml": waBody }))),
+      "geo/sameas-coverage",
+    );
+    expect(c4?.score).toBe(1);
+    expect(c4?.detail).not.toContain("not resolving");
+    expect(c4?.detail).toContain("URLs in the emitted sameAs");
   });
 
   it("geo/name-collision: INFO pass multi-word / disambiguated; the gap names what it cannot do", () => {
