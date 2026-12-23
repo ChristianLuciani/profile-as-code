@@ -566,7 +566,9 @@ describe("pasco edit — resolution, preview and write", () => {
     expect(limit.cap).toBe(280);
     expect(limit.tier).toBe("?");
     expect(limit.source).toContain("editorial soft cap");
-    expect(limit.source).toMatch(/\[\?\]|\[OFICIAL\]|\[EXPERTO\]|\[BENCHMARK\]/);
+    // The #581 closed tier set (operator decision 2026-12-23, PR #601 review F1):
+    // [EXPERTO]/[BENCHMARK] stay valid in docs/prose, not in check.note.
+    expect(limit.source).toMatch(/\[\?\]|\[OFICIAL\]|\[WEB\]|\[MI\]|\[INF\]/);
 
     const text = edit(
       dir,

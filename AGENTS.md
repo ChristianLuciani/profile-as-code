@@ -54,7 +54,10 @@ per-user private repo (`profile-data`), scaffolded from the template
    stays hand-authored (the reviewed contract).
 3. **Evidence rule.** Quantitative claims need source + date
    (`[OFICIAL]`/`[EXPERTO]`/`[BENCHMARK]`/`[?]`). Use epistemic notation
-   `[MI]`/`[WEB]`/`[INF]`/`[?]` for inference vs. source.
+   `[MI]`/`[WEB]`/`[INF]`/`[?]` for inference vs. source. `checks[].note` rows
+   use the closed tier set fixed by #581 (`[OFICIAL]`/`[WEB]`/`[MI]`/`[INF]`/`[?]`);
+   `[EXPERTO]`/`[BENCHMARK]` remain valid for quantitative claims in docs and
+   prose, not in `check.note` (operator decision 2026-12-23, PR #601 review).
 4. **Docs in English (D8).** Code comments too.
 5. **Tests with behavior.** New core behavior → vitest, fixtures committed.
 6. **Never push to main.** Branch + PR; the human merges. Agent-harness branch

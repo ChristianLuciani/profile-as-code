@@ -64,8 +64,8 @@ export function validateProfile(value: unknown): Profile {
       ) {
         message =
           `${message} — check.note must carry a provenance tier ` +
-          `([OFICIAL]/[WEB]/[MI]/[INF]/[?]) and a full date (YYYY-MM-DD) ` +
-          `(rule 3, #581): add e.g. "[?]" and the date — "verified" is not a tier`;
+          `([OFICIAL]/[WEB]/[MI]/[INF]/[?]) and a calendar-shaped date (YYYY-MM-DD) ` +
+          `(#581): add e.g. "[?]" and the date — "verified" is not a tier`;
       }
       return { path, message };
     });

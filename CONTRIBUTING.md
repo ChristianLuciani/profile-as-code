@@ -27,6 +27,9 @@ every decision lives in [`docs/SPEC.md`](docs/SPEC.md) §5 — the decision regi
    agent harness, not a project convention.)
 3. **Evidence rule (skills):** every quantitative claim carries a URL + verification date.
    `[OFICIAL]` / `[EXPERTO]` / `[BENCHMARK]` / `[?]` — no source, no entry.
+   `checks[].note` rows use the closed set fixed by #581 (`[OFICIAL]` / `[WEB]` /
+   `[MI]` / `[INF]` / `[?]`); `[EXPERTO]` / `[BENCHMARK]` stay valid in docs and
+   prose, not in `check.note` (operator decision 2026-12-23, PR #601 review).
 4. **Docs in English (D8).** Code comments too, when present.
 5. **Zod is generated, never hand-written (D3).** The contract is `schema/profile.schema.json`;
    `packages/core/scripts/gen-zod.ts` regenerates the Zod schemas. If you change the schema, run

@@ -25,8 +25,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const CLI = join(__dirname, "..", "dist", "index.js");
 
 /** The contract pattern, mirrored from schema/profile.schema.json $defs/check.note
- *  (v2.1, #581): a tier token AND a full date, in any order. */
-const TIER_AND_DATE = /^(?=[\s\S]*\[(OFICIAL|WEB|MI|INF|\?)\])(?=[\s\S]*\d{4}-\d{2}-\d{2})/;
+ *  (v2.1, #581; calendar-shaped date tightened per PR #601 review F5): a tier token
+ *  AND a calendar-shaped date (month 01-12, day 01-31, not flanked by digits), in any
+ *  order. Residual declared: the regex is not a calendar — 2026-02-30 passes. */
+const TIER_AND_DATE =
+  /^(?=[\s\S]*\[(OFICIAL|WEB|MI|INF|\?)\])(?=[\s\S]*(?<!\d)\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d))/;
 
 const tempDirs: string[] = [];
 afterAll(() => {
@@ -96,5 +99,29 @@ describe("pasco validate quotes the rule at the failure site (#581)", () => {
     const res = run(["validate", "--workspace", ws]);
     expect(res.code, res.stderr).toBe(0);
     expect(res.stdout).toContain("valid — profile conforms to profile.schema.json");
+  });
+
+  it("a date that is only shape-shaped fails: non-calendar month/day and digit-flanked substrings (PR #601 review F5)", () => {
+    for (const note of [
+      "[?] curated cap (9999-99-99)",
+      "[?] curated cap (2026-13-01)",
+      "[?] curated cap (2026-12-32)",
+      "[?] curated cap (12026-12-22)",
+      "[?] curated cap (2026-1-5)",
+    ]) {
+      const res = run(["validate", "--workspace", workspaceWithNote(note)]);
+      expect(res.code, note).toBe(1);
+    }
+  });
+
+  it("a calendar-shaped date in any position passes; the regex is not a calendar (2026-02-30 passes, declared)", () => {
+    for (const note of [
+      "2026-12-22 [MI] measured cap",
+      "[?] curated cap (2026-02-30)",
+      "[INF] inference — limit read 2026-12-22.",
+    ]) {
+      const res = run(["validate", "--workspace", workspaceWithNote(note)]);
+      expect(res.code, note).toBe(0);
+    }
   });
 });

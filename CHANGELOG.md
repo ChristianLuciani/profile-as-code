@@ -12,9 +12,10 @@ minor versions may contain breaking contract changes.
 ### Added
 
 - **check.note provenance is enforced (#581, schema v2.1)** — a `checks[]`
-  row's `note` must carry a provenance tier token (`[OFICIAL]`/`[WEB]`/`[MI]`/
-  `[INF]`/`[?]` — rule 3's vocabulary) **and** a full date (`YYYY-MM-DD`); a
-  note with neither fails `validate` (D12) with a message that quotes the rule
+  row's `note` must carry a provenance tier token from the closed set #581 fixes
+  for `check.note` (`[OFICIAL]`/`[WEB]`/`[MI]`/`[INF]`/`[?]`) **and** a
+  calendar-shaped date (`YYYY-MM-DD`); a present note with neither fails
+  `validate` (D12) with a message that quotes the rule
   and the one-line fix. `verified` is not a tier — an unverified number ships
   as `[?]`. **Breaking for workspaces in the wild**, shipped as schema minor
   v2.1 with the documented one-line fix (add the tier and the date); the

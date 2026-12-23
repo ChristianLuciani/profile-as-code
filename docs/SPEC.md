@@ -2938,8 +2938,12 @@ not `pasco validate`).
 
 `pasco check` additions — offline, deterministic given the machine date (credential-expiry is a time-keyed warn — reproducible per-day, not across days), skill-declared (`checks[]` rule
 strings). **v2.1 (#581) hardens the catalog row itself**: a `checks[]` row's `note` must
-carry a provenance tier token (`[OFICIAL]`/`[WEB]`/`[MI]`/`[INF]`/`[?]` — rule 3's
-vocabulary) **and** a full date (`YYYY-MM-DD`); a note with neither fails `validate`
+carry a provenance tier token from the closed set #581 fixes for `check.note`
+(`[OFICIAL]`/`[WEB]`/`[MI]`/`[INF]`/`[?]` — rule 3's quantitative tiers
+`[EXPERTO]`/`[BENCHMARK]` stay valid in docs and prose, not in `check.note`; operator
+decision 2026-12-23, PR #601 premerge review) **and** a calendar-shaped date
+(`YYYY-MM-DD`: month 01-12, day 01-31, not flanked by digits); a present note with
+neither fails `validate`
 (D12) with a message that quotes the rule and the one-line fix (add the tier and the
 date). `verified` is not a tier — an unverified number ships as `[?]`. Breaking for
 workspaces in the wild, shipped as schema minor v2.1 with that documented fix; the
