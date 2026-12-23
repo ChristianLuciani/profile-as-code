@@ -1056,7 +1056,11 @@ export function runEdit(args: EditArgs): number {
             return report("edit", false, EXIT.FAIL, {
               error: {
                 kind: err instanceof SchemaValidationError ? "schema" : "load",
-                message: err.message,
+                // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
+                message:
+                  err instanceof SchemaValidationError
+                    ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+                    : err.message,
                 ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
               },
             });
@@ -1292,7 +1296,11 @@ function runCreate(args: EditArgs): number {
       return report("edit", false, EXIT.FAIL, {
         error: {
           kind: err instanceof SchemaValidationError ? "schema" : "load",
-          message: err.message,
+          // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
+          message:
+            err instanceof SchemaValidationError
+              ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+              : err.message,
           ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
         },
       });

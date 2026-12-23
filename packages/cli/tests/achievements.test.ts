@@ -51,7 +51,7 @@ interface Envelope {
     scope: Record<string, number>;
     achievements: (Achievement & { status: string | null })[];
   };
-  error?: { kind: string; message: string };
+  error?: { kind: string; message: string; violations?: { path: string; message: string }[] };
 }
 
 function json(result: RunResult): Envelope {
@@ -473,7 +473,12 @@ describe("pasco achievements — refusals", () => {
       const envelope = json(result);
       expect(envelope.ok).toBe(false);
       expect(envelope.error?.kind).toBe("load");
-      expect(envelope.error?.message).toContain("achievements[0].refs[0]");
+      // the path travels structurally (#598 pass 3 F1: one print — short
+      // header + violations array; a --json consumer never parses prose)
+      expect(envelope.error?.message).toContain("schema validation failed");
+      expect(envelope.error?.violations?.some((v) => v.path === "achievements[0].refs[0]")).toBe(
+        true,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

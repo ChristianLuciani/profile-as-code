@@ -177,12 +177,12 @@ function identityAuthorityDetail(profile: Profile, isBrand: boolean): string {
 
   const aggregators = linksWithRole(identity, "aggregator");
   if (aggregators.length > 0) {
-    return `no role: identity link — ${aggregators.length} aggregator link(s) declared (${aggregators.join(", ")}) are NOT eligible for @id: an aggregator lists references to the entity, it does not describe it. ${isBrand ? "Mark the page that represents this identity" : "Mark your own page (or profile)"} role: identity instead.`;
+    return `no role: identity link — ${aggregators.length} aggregator link(s) declared (${aggregators.join(", ")}) are NOT eligible for @id: an aggregator lists references to the entity, it does not describe it. ${isBrand ? "Mark the page that represents this identity with" : "Mark your own page (or profile)"} role: identity instead.`;
   }
 
   const realizations = linksWithRole(identity, "realization");
   if (realizations.length > 0) {
-    return `no role: identity link — all ${realizations.length} link(s) are role: realization (they indicate the entity, not are it). ${isBrand ? "Mark the one that represents this identity" : "Mark the one that represents you"} role: identity to make the entity citable.`;
+    return `no role: identity link — all ${realizations.length} link(s) are role: realization (they indicate the entity, not are it). ${isBrand ? "Mark the one that represents this identity with" : "Mark the one that represents you"} role: identity to make the entity citable.`;
   }
 
   return "no links declared — add the page that represents this entity with role: identity to make it citable";

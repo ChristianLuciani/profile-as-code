@@ -129,7 +129,11 @@ function loadOrReport(args: StatusArgs): { profile: LoadedProfile } | { fail: nu
         fail: report("status", false, EXIT.FAIL, {
           error: {
             kind: "load",
-            message: err.message,
+            // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
+            message:
+              err instanceof SchemaValidationError
+                ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+                : err.message,
             ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
           },
         }),

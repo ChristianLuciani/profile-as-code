@@ -139,11 +139,15 @@ export function remedyHint(path: string, actual: unknown, flavor: unknown): stri
       }
       return null;
     }
-    // Non-brand flavor: this path is the brand handle matrix (§17.1) — a
-    // person's own presence is a link row, never a handle. Name that home
-    // instead of letting the nearest-value suggestion name a brand surface
-    // (in mapIssue the remedy takes precedence over did-you-mean).
-    return "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
+    // Non-brand flavor: this path is the brand handle matrix (§17.1). Name the
+    // person's own home ONLY for the values the table names (the person-slugs
+    // with a brand counterpart — today only `github` can violate); any other
+    // value keeps the nearest-value suggestion, so a typo of a valid value
+    // (`linkedn`) still gets its did-you-mean (#598 pass 3 F3).
+    if (BRAND_PLATFORM_REMEDY[value] !== undefined) {
+      return "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
+    }
+    return null;
   }
   return null;
 }
@@ -242,10 +246,20 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
 }
 
 /**
+ * The ONE owner of the refusal line shape (#569; review #598 pass 3 F1):
+ * `  <path>: <message> — <hint>`. `SchemaValidationError.message` assembles
+ * with it and the CLI's report() renders `violations[]` with it — two
+ * consumers, one implementation, so a refusal can never print two divergent
+ * texts. Exported so the shape is pinned by a test.
+ */
+export function refusalLine(issue: SchemaIssue): string {
+  return `  ${issue.path || "<root>"}: ${issue.message}${issue.hint === undefined ? "" : ` — ${issue.hint}`}`;
+}
+
+/**
  * The profile violates the contract schema → FAIL (D12). Carries every violation.
- * Each message line renders `  <path>: <message> — <hint>` — the same shape the
- * CLI prints for `issues[]` — so a consumer that shows both the message and the
- * violations never displays two divergent texts for one refusal.
+ * The message assembles its lines with `refusalLine` — the same owner the CLI
+ * render uses.
  */
 export class SchemaValidationError extends LoadError {
   readonly issues: readonly SchemaIssue[];
@@ -253,12 +267,7 @@ export class SchemaValidationError extends LoadError {
   constructor(issues: readonly SchemaIssue[]) {
     super(
       `profile.schema.json validation failed (D12 fail-on-schema) — ${issues.length} violation(s):\n` +
-        issues
-          .map(
-            (i) =>
-              `  ${i.path || "<root>"}: ${i.message}${i.hint === undefined ? "" : ` — ${i.hint}`}`,
-          )
-          .join("\n"),
+        issues.map((i) => refusalLine(i)).join("\n"),
     );
     this.name = "SchemaValidationError";
     this.issues = issues;

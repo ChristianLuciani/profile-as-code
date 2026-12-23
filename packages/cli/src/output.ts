@@ -3,7 +3,7 @@
  * machine-readable on every command that reports data.
  */
 
-import type { SchemaIssue } from "@profile-as-code/core";
+import { refusalLine, type SchemaIssue } from "@profile-as-code/core";
 
 export interface JsonEnvelope {
   command: string;
@@ -62,9 +62,9 @@ export function report(
   if (payload.error !== undefined && !ok) {
     process.stderr.write(`${humanCommand(command)}: ${payload.error.message}\n`);
     for (const v of payload.error.violations ?? []) {
-      // #569: a violation's hint rides on the same line — one refusal, one read.
-      const hint = v.hint === undefined ? "" : ` — ${v.hint}`;
-      process.stderr.write(`  ${v.path || "<root>"}: ${v.message}${hint}\n`);
+      // #569: one owner for the line shape — core's refusalLine, the same
+      // function SchemaValidationError.message assembles with.
+      process.stderr.write(`${refusalLine(v)}\n`);
     }
     // #434: one additive line after the violations — the verdict is unchanged.
     if (payload.error.hint !== undefined) process.stderr.write(`${payload.error.hint}\n`);

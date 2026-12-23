@@ -165,6 +165,7 @@ export {
   LoadError,
   load,
   normalizeProfile,
+  refusalLine,
   SchemaValidationError,
   validateProfile,
 } from "./load.js";

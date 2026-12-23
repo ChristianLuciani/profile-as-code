@@ -404,7 +404,7 @@ describe("brand flavor: GEO wording is flavor-aware (#577, SPEC §8)", () => {
     try {
       const entityId = geoCheck(load(dir)).checks.find((c) => c.code === "geo/entity-id");
       expect(entityId?.detail).toContain(
-        "Mark the page that represents this identity role: identity instead",
+        "Mark the page that represents this identity with role: identity instead",
       );
       expect(entityId?.detail).not.toContain("your own page");
       expect(entityId?.detail).not.toContain("represents you");

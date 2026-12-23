@@ -2048,11 +2048,15 @@ A schema refusal is a contract surface: it names the remedy, not only the
 violation. Every violation carries `{ path, message, hint?, expected?, actual? }`
 — stable `path`, human `message`, optional additive `hint`, and the structural
 `expected`/`actual` a `--json` consumer reads instead of parsing prose. The
-human line renders `  <path>: <message> — <hint>` when a hint exists. The
+human line renders `  <path>: <message> — <hint>` when a hint exists. The line
+shape has ONE owner — core's `refusalLine(issue)`, used by
+`SchemaValidationError.message` and the CLI render alike — and a command prints
+a refusal once: short header plus violation lines, never the multi-line message
+next to the violations array. The
 verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
 (D12).
 
-- **Enum refusals name ONE nearest value, never the list.** The suggestion is
+- **Enum refusals name ONE nearest value; above the 8-value inline limit, never the list.** The suggestion is
   deterministic, offline and case-insensitive: it fires only when the typed
   value is a case-insensitive prefix of a candidate (a truncated slug —
   `github` → `github-org`) or within edit distance 2 when the typed value
@@ -2061,17 +2065,17 @@ verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
   no distance-based suggestion even when a 4-character candidate (`cats`) is
   within distance 2); ties break by enum order. A value that is neither a
   case-insensitive prefix of any candidate nor inside the typo zone gets no
-  suggestion (`myspace`, `fb`); the prefix rule carries no length guard, so a
-  short typing that IS a prefix still suggests (`git` → `github-org`,
-  `g` → `gmb`) — declared and pinned, not an oversight. Enums above 8 values
-  never dump inline —
+  nearest-value suggestion (`myspace`, `fb`) — a remedy-row hint is separate
+  and may still ride along (table below); the prefix rule carries no length
+  guard, so a short typing that IS a prefix still suggests (`git` →
+  `github-org`, `g` → `gmb`). Enums above 8 values never dump inline —
   the full list travels in `--json` `expected` and, once #568 lands, a hint
   may point at `pasco contract <path>` (one pointer, not a paragraph); smaller
   enums keep their inline list. **Declared trade-off:** when no nearest value
   and no remedy row fire on a long enum, the human line names neither the list
   nor a pointer — the categorical no-dump rule wins over a per-case pointer,
   and the reader's recourse is `--json` `expected` (or `pasco contract <path>`
-  once #568 lands); the silence is a contract decision, not an oversight.
+  once #568 lands).
   Pinned message: `Invalid option: "github" is not one of the declared
   values`. The hint that rides with it depends on the flavor — the remedy
   table below names a brand workspace its org/page surface and a non-brand
@@ -2091,12 +2095,14 @@ verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
   ever fires for them — **today only the `github` row can arm from a refusal**;
   the brand/person distinction for valid handle values belongs to a cross-field
   check (a declared limit, not a refusal row). The same path in a **non-brand**
-  workspace carries the hint
-  `use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)`:
-  that path is the brand handle matrix (§17.1) and a person's own presence is
-  declared in `identity.links[]` (free-form platform), so a person's refusal
-  never names a brand surface — on this path the remedy row takes precedence
-  over the did-you-mean suggestion.
+  workspace carries that hint ONLY for the table's values (the person-slugs
+  with a brand counterpart — today only `github` can violate): that path is
+  the brand handle matrix (§17.1) and a person's own presence is declared in
+  `identity.links[]` (free-form platform), so a person's refusal never names a
+  brand surface. Any OTHER value on the path keeps the nearest-value
+  suggestion — a typo of a valid value (`linkedn`) still gets its
+  `did you mean "linkedin"?` — and on the table's values the remedy row takes
+  precedence over did-you-mean.
 - Tests pin the messages verbatim: they are the contract of a refusal, so a
   wording change is a deliberate SPEC edit, never a side effect.
 

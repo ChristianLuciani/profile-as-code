@@ -12,6 +12,7 @@ import {
   BRAND_PLATFORM_REMEDY,
   load,
   nearestEnumValue,
+  refusalLine,
   remedyHint,
   SchemaValidationError,
   validateProfile,
@@ -73,18 +74,16 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     );
   });
 
-  it("an unrelated value gets no nearest suggestion and no inline dump (myspace — stable; whatsapp joins the enum in #574)", () => {
+  it("an unrelated value outside the table gets no hint at all (myspace — stable; whatsapp joins the enum in #574)", () => {
     const issues = violationsOf({
       identity: { name: "X" },
       socialHandles: [{ platform: "myspace", handle: "h", status: "claimed" }],
     });
     expect(issues[0]?.message).toBe('Invalid option: "myspace" is not one of the declared values');
-    // person flavor: the path + flavor row rides along, but it is never a
-    // did-you-mean — myspace is neither a prefix nor inside the typo zone
-    expect(issues[0]?.hint).toBe(
-      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)",
-    );
-    expect(issues[0]?.hint).not.toContain("did you mean");
+    // person flavor, value outside the table: no remedy row (#598 pass 3 F3
+    // keys the person row on the table's values), and myspace is neither a
+    // prefix nor inside the typo zone — no hint; the list travels in --json
+    expect(issues[0]?.hint).toBeUndefined();
     expect(Array.isArray(issues[0]?.expected)).toBe(true);
   });
 
@@ -183,12 +182,15 @@ describe("the bounded remedy table (#569)", () => {
       'use "instagram-standalone" (a brand workspace declares the org/page surface)',
     );
     // non-brand flavor (or absent): the path + flavor row names the person's
-    // own home — for ANY value on the path, not only the table's slugs
+    // own home — but ONLY for the table's values (#598 pass 3 F3)
     const personHome =
       "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
     expect(remedyHint("socialHandles.0.platform", "github", "person")).toBe(personHome);
     expect(remedyHint("socialHandles.0.platform", "github", undefined)).toBe(personHome);
-    expect(remedyHint("socialHandles.0.platform", "myspace", "person")).toBe(personHome);
+    // any other value keeps the nearest-value suggestion: a typo of a VALID
+    // value (`linkedn`) still gets its did-you-mean in mapIssue
+    expect(remedyHint("socialHandles.0.platform", "linkedn", "person")).toBeNull();
+    expect(remedyHint("socialHandles.0.platform", "myspace", "person")).toBeNull();
     // brand flavor with a value outside the table: no row (the nearest-value
     // suggestion may still fire in mapIssue)
     expect(remedyHint("socialHandles.0.platform", "myspace", "brand")).toBeNull();
@@ -230,7 +232,7 @@ describe("the nearest-value gate is deterministic (#569)", () => {
 });
 
 describe("pass-through and load() integration (#569)", () => {
-  it("assembles SchemaValidationError.message with the same rendered line the CLI prints", () => {
+  it("assembles SchemaValidationError.message from the one refusalLine owner", () => {
     let caught: SchemaValidationError | undefined;
     try {
       validateProfile({ identity: { name: "X", links: [{ url: "mailto:x@example.com" }] } });
@@ -240,9 +242,10 @@ describe("pass-through and load() integration (#569)", () => {
     expect(caught).toBeDefined();
     const issue = caught!.issues[0]!;
     expect(issue.hint).toBe("use identity.email (a contact address is a field, not a link)");
-    // one refusal, one text: the message line is `  <path>: <message> — <hint>`,
-    // byte-identical to the line the CLI renders for issues[]
-    expect(caught!.message).toContain(`  ${issue.path}: ${issue.message} — ${issue.hint}`);
+    // one owner, two consumers (#598 pass 3 F1): the message line IS
+    // refusalLine(issue) — the same function the CLI's report() renders
+    // violations with
+    expect(caught!.message).toContain(refusalLine(issue));
   });
 
   it("leaves unrecognized_keys untouched (the #434 hint predicate keeps working)", () => {

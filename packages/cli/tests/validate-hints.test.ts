@@ -103,7 +103,7 @@ describe("pasco validate renders the refusal contract (#569)", () => {
     expect(definition?.actual).toBe(179);
   });
 
-  it("renders the person-flavor path hint (never a brand surface) for any value on socialHandles", () => {
+  it("renders the person-flavor path hint for the table's values — never a brand surface", () => {
     const github = workspace({
       "identity.yaml": "name: X\n",
       "socialHandles.yaml": "- platform: github\n  handle: h\n  status: claimed\n",
@@ -114,8 +114,8 @@ describe("pasco validate renders the refusal contract (#569)", () => {
       '  socialHandles.0.platform: Invalid option: "github" is not one of the declared values — use identity.links[] (socialHandles is the brand handle matrix — a person\'s own presence is a link row, not a handle)\n',
     );
 
-    // an unrelated value (myspace — stable; whatsapp joins the enum in #574):
-    // same path hint, still no did-you-mean and no inline dump
+    // an unrelated value outside the table (myspace — stable; whatsapp joins
+    // the enum in #574): no remedy row, no nearest — bare refusal, list in --json
     const myspace = workspace({
       "identity.yaml": "name: X\n",
       "socialHandles.yaml": "- platform: myspace\n  handle: h\n  status: claimed\n",
@@ -123,8 +123,20 @@ describe("pasco validate renders the refusal contract (#569)", () => {
     const res2 = run(["validate", "--workspace", myspace]);
     expect(res2.code).toBe(1);
     expect(res2.stderr).toContain(
-      '  socialHandles.0.platform: Invalid option: "myspace" is not one of the declared values — use identity.links[] (socialHandles is the brand handle matrix — a person\'s own presence is a link row, not a handle)\n',
+      '  socialHandles.0.platform: Invalid option: "myspace" is not one of the declared values\n',
     );
     expect(res2.stderr).not.toContain("did you mean");
+
+    // a typo of a VALID value keeps its did-you-mean (#598 pass 3 F3): the
+    // person row keys on the table's values only
+    const linkedn = workspace({
+      "identity.yaml": "name: X\n",
+      "socialHandles.yaml": "- platform: linkedn\n  handle: h\n  status: claimed\n",
+    });
+    const res3 = run(["validate", "--workspace", linkedn]);
+    expect(res3.code).toBe(1);
+    expect(res3.stderr).toContain(
+      '  socialHandles.0.platform: Invalid option: "linkedn" is not one of the declared values — did you mean "linkedin"?\n',
+    );
   });
 });
