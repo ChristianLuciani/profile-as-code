@@ -87,6 +87,17 @@
  * and an `allow` entry that matches no bare version warns
  * (`W-REGISTRY-UNUSED`) so the escape cannot rot silently.
  *
+ * Precedence, declared (pass 13, F1 — the contract did not fix this decision):
+ * the current-version tolerance is evaluated BEFORE the `allow` lookup, so an
+ * `allow` form equal to the shipping version is REDUNDANT — it never
+ * accumulates hits and `W-REGISTRY-UNUSED` warns every run (read that warn as
+ * "redundant with the tolerance", not "matches nothing"). When the version
+ * bumps, the same entry becomes a real exemption for the now-stale version —
+ * re-declare it then, with a reason that is true at that time. Whether a
+ * redundant form should be REJECTED at registry validation instead of warned
+ * is an open decision (PR body, pass-13 section); the behavior above is the
+ * contract until then.
+ *
  * R2 reads FENCED content too, on purpose: a version inside a code block is
  * still a version a reader executes or copies. The README's tree diagram is a
  * fence and its comment is exactly where the claim went stale (#594), so a rule

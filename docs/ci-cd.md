@@ -150,28 +150,23 @@ One job, **`ci`**, required on every PR and push to `main`:
    shipping one (`E-DOC-CLAIM-FORM`) — a bare version that EQUALS the current one
    is tolerated, so the gate locks the present instead of demanding a prose
    rewrite of a user-facing on-ramp, and the message teaches the canonical form to
-   write. What counts as a version for R2 is declared in exactly ONE home, the
-   gate's own header (`scripts/doc-claims/check.mjs`); this runbook cites that
-   home instead of re-declaring it, so an edit to the boundary cannot drift
-   between surfaces. Dated records are out of scope BY CLASS —
+   write. What counts as a version for R2 is declared in the gate's own header
+   (`scripts/doc-claims/check.mjs`). Dated records are out of scope BY CLASS —
    `CHANGELOG.md` and `docs/research/`, the two classes the `DATED_RECORD`
-   const in `scripts/doc-claims/check.mjs` lists (the pinned home of the
-   list; AGENTS rules 8/9 are the doctrine home, cited not re-declared);
-   `docs/build/` is per-FILE, never by class, so a new file
+   const in `scripts/doc-claims/check.mjs` lists (AGENTS rules 8/9 are the
+   doctrine home); `docs/build/` is per-FILE, never by class, so a new file
    cannot inherit an old exemption — and, inside the corpus, by a
    `registry.json` entry carrying a reason and a removal TRIGGER, one FILE at a
    time and never by phrase; an entry that suppresses no claim warns
-   (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. Defense-in-depth with the barrier, not a
-   duplicate of it, on the same reasoning the schema self-test and the node gate
-   already share. R2 covers the surfaces DECLARED in the registry, not the whole
+   (`W-REGISTRY-UNUSED`) so the registry cannot rot silently. R2 covers the
+   surfaces DECLARED in the registry, not the whole
    corpus: the other live documents state versions as history or as examples, and
    a surface enters the list one at a time, as it is normalized — the ratchet
    states its reach instead of implying a coverage it does not have. Fenced
    content is scanned on purpose: a version in a code block is one a reader
    copies, and the README's tree diagram is the fence the defect actually lived
    in. Zero deps, no install — before `pnpm install`; the fixture self-test's
-   own header declares its pins — this runbook cites that home instead of
-   re-explaining them.
+   own header declares its pins.
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
    node-only, before install to fail fast: `packages/server` must depend on
