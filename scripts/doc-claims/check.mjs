@@ -28,7 +28,13 @@
  *        the live documentation areas (the `scripts/link-check` scope), so a
  *        claim added anywhere is enforced by default. A claim naming a package
  *        the workspace does not carry is `E-DOC-CLAIM-UNKNOWN` — fail closed,
- *        because a claim nobody can resolve is a claim without a source.
+ *        because a claim nobody can resolve is a claim without a source. The
+ *        claim is read WHOLE (pass 7, F2): a canonical-shaped token the gate
+ *        cannot read whole — a dotted quad (`@…@0.6.0.1`), two components
+ *        (`@…@0.6`), attached garbage (`@…@0.6.0beta`) — is refused as
+ *        `E-DOC-CLAIM-MALFORMED`, never prefix-verified and never silent.
+ *        Dist-tags (`@latest`) stay out of scope: they resolve at install time
+ *        and can never go stale.
  *   R2 — a declared ON-RAMP surface must not state a version that is not the
  *        one shipping. This is the rule that closes the README hole: a bare
  *        `0.4.0`/`v0.4.0` there is invisible to R1 and would ship stale. A
@@ -40,7 +46,17 @@
  *        claim leaves the surface — and an entry whose surface states no
  *        version the gate can see warns (`W-REGISTRY-UNUSED`), so the
  *        canonical list cannot rot silently either (pass 5, F1: the hits
- *        counter now covers all three lists).
+ *        counter now covers all three lists). Declared residual (pass 7, F4):
+ *        R2 scans ONLY declared surfaces — a live document outside the
+ *        registry that states the current version in bare form goes stale at
+ *        the next release with no rule firing (live instance at `8134b81`:
+ *        docs/USER-GUIDE.md:164 `expect 0.6.0`; measured with the gate's own
+ *        BARE literal: 30 bare tokens in docs/USER-GUIDE.md, 88 in
+ *        docs/ci-cd.md). The discovery instrument (a warn per corpus document
+ *        carrying a bare token) would fire on those historical citations, so
+ *        the acceptance is declared here and traced in the PR body; the
+ *        mechanical escapes are writing the claim in canonical form (R1 is
+ *        corpus-wide) or declaring the surface, one at a time.
  *
  * The BOUNDARY of what R2 counts as a version is declared here, not left as a
  * regex side effect (PR #595 review F1, pass 3 F2): a bare `X.Y.Z`/`vX.Y.Z`
@@ -51,7 +67,18 @@
  * a path segment or a §-prefixed section number (`§2.2.1`) is not. Declared
  * residual (pass 6, F3): a §-less dotted triple in prose (`section 2.2.1`) or
  * one carrying a file extension (`0.6.0.tgz`) still matches — fail-closed,
- * and the surface's `allow` form is the declared escape. The fully-scoped
+ * and the surface's `allow` form is the declared escape. Declared residual
+ * (pass 7, F1): a HYPHEN-attached dotted triple (`pasco-0.5.0.tgz`,
+ * `section-2.2.1`) is NOT read as a version — the lookbehind keeps `-` out
+ * because the two shapes are lexically indistinguishable, and widening the
+ * regex would read section references as versions. Measured at `8134b81`:
+ * zero instances on declared surfaces; the only corpus instances are a URL
+ * segment (docs/TOML-SUPPORT.md:536) and a SPEC table cell
+ * (docs/SPEC.md:1254), both on surfaces R2 does not scan. The npm tarball
+ * form (`pkg-X.Y.Z.tgz`) therefore stays unread on declared surfaces — the
+ * acceptance is declared here and traced in the PR body; closing it means
+ * widening the boundary with the `allow` form as the collision escape, a
+ * decision for the registry's owner, not a silent regex edit. The fully-scoped
  * canonical claim `@profile-as-code/<pkg>@X.Y.Z` is R1's, stripped before this
  * scan, so it is never reported twice. A bare version that is legitimately NOT
  * the CLI's (a Node engine requirement, a third-party example) is not silently
@@ -127,6 +154,7 @@ const RULES = {
   stale: "E-DOC-CLAIM-STALE",
   form: "E-DOC-CLAIM-FORM",
   unknown: "E-DOC-CLAIM-UNKNOWN",
+  malformed: "E-DOC-CLAIM-MALFORMED",
   registryInvalid: "E-REGISTRY-INVALID",
   registryUnused: "W-REGISTRY-UNUSED",
   gate: "E-GATE",
@@ -164,7 +192,21 @@ const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
 
 /** A canonical claim: the one form the gate can resolve to a manifest. */
-const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)/g;
+/** A canonical claim: the one form the gate can resolve to a manifest. The
+ *  right boundary mirrors BARE's (pass 7, F2): `(?![\w-])(?!\.\d)` — the gate
+ *  verifies only a version it reads WHOLE, never a prefix, so a dotted quad
+ *  (`@…@0.6.0.1`) or attached garbage (`@…@0.6.0beta`) is not parsed as the
+ *  `0.6.0` claim and verified against the wrong version. What remains is
+ *  caught by MALFORMED below, fail-closed. */
+const CLAIM =
+  /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+
+/** A canonical-shaped token that starts like a version but is not a
+ *  well-formed claim (pass 7, F2): digit-anchored so dist-tags (`@latest`)
+ *  stay out of scope — they resolve at install time and can never go stale.
+ *  Runs on the line AFTER well-formed claims were stripped, so it sees only
+ *  what CLAIM could not read whole. */
+const MALFORMED = /@profile-as-code\/[a-z0-9-]+@\d[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
@@ -180,7 +222,10 @@ const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]
  * keeps `.`/`/`/`§`/`-` out (path segments, section numbers) but no longer
  * excludes `@`: the fully-scoped canonical claim is stripped before this scan,
  * so what remains behind an `@` is exactly the non-canonical install form R2
- * exists to catch.
+ * exists to catch. Pass 7, F1: `-` stays out on purpose — a hyphen-attached
+ * dotted triple (`pasco-0.5.0.tgz`) is lexically indistinguishable from a
+ * hyphenated section reference (`section-2.2.1`); declared residual, see the
+ * header.
  */
 const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
 
@@ -506,9 +551,32 @@ function inspect({ rel, text, versions, cliVersion, canonical, allow, record, fi
           code: RULES.stale,
           file: rel,
           line: index + 1,
-          message: `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim, or state a historical version without the package prefix`,
+          // Pass 7, F3: the remedy must work on the surface it is taught on —
+          // "state a historical version without the package prefix" is legal
+          // ONLY on a surface R2 does not scan; on a declared on-ramp the bare
+          // form is itself a FORM finding, so the message teaches the remedies
+          // that work there instead.
+          message: canonical
+            ? `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim, or move the historical version to a dated record (a bare version on a declared on-ramp is itself a FORM finding)`
+            : `claims ${match[0]}, but ${expected.file} says ${expected.version} — bump the claim, or state a historical version without the package prefix`,
         });
       }
+    }
+    // Pass 7, F2: a canonical-shaped token CLAIM could not read whole is
+    // refused, never prefix-verified and never silent — the gate verifies only
+    // a version it reads whole. Records stay suppressed (history is not
+    // rewritten), exactly like the CLAIM loop above.
+    for (const match of stripped.matchAll(MALFORMED)) {
+      if (record) {
+        counts.suppressed += 1;
+        continue;
+      }
+      findings.push({
+        code: RULES.malformed,
+        file: rel,
+        line: index + 1,
+        message: `states ${match[0]}, which is not a well-formed canonical claim — write \`@profile-as-code/<pkg>@X.Y.Z\` with exactly three components; the gate verifies only a version it reads whole, never a prefix`,
+      });
     }
     if (!canonical) continue;
     for (const match of stripped.matchAll(BARE)) {

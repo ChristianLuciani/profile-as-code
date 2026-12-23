@@ -4,7 +4,8 @@
     "E-DOC-CLAIM-STALE",
     "docs/GUIDE.md:1",
     "packages/cli/package.json says 0.6.0",
-    "FAIL — 1 finding(s) in 1 file(s)"
+    "FAIL — 1 finding(s) in 1 file(s)",
+    "without the package prefix"
   ],
   "tree_files": 2
 }

@@ -144,7 +144,9 @@ One job, **`ci`**, required on every PR and push to `main`:
    `@profile-as-code/<pkg>@X.Y.Z` must match the manifest it names
    (`E-DOC-CLAIM-STALE`), and a claim naming a package no manifest declares fails
    closed (`E-DOC-CLAIM-UNKNOWN`, because a claim nobody can resolve is a claim
-   without a source); a declared ON-RAMP may not state a version other than the
+   without a source); a canonical-shaped token the gate cannot read whole is
+   refused too (`E-DOC-CLAIM-MALFORMED` — the gate verifies only a version it
+   reads whole, never a prefix); a declared ON-RAMP may not state a version other than the
    shipping one (`E-DOC-CLAIM-FORM`) — a bare version that EQUALS the current one
    is tolerated, so the gate locks the present instead of demanding a prose
    rewrite of a user-facing on-ramp, and the message teaches the canonical form to
