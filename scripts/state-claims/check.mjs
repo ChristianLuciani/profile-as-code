@@ -246,10 +246,24 @@ function indentOf(line) {
  *  declared subset (CommonMark allows 1–4 spaces after the marker). */
 const LIST_MARKER = /^(\s*)(?:[-*+]|[0-9]{1,9}[.)])(\s+)/;
 
+/** A fence-shaped line (pass 7, F2): opening or closing — either way a block
+ *  boundary an inline span cannot cross. */
+const FENCE_SHAPED = /^ {0,3}(`{3,}|~{3,})/;
+
 /** A GFM table delimiter row — ONE home (pass 4, F9): the table pre-pass and
  *  the header-row skip share this literal, so a future edit cannot diverge
  *  them silently. */
 const DELIM = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+/** Cell count of a table line (pass 7, F1) — declared subset: unescaped
+ *  pipes only; a leading/trailing pipe does not open or close a cell. */
+function countCells(line) {
+  const stripped = line.replace(/\\\|/g, "");
+  const pipes = (stripped.match(/\|/g) ?? []).length;
+  const lead = /^\s*\|/.test(stripped) ? 1 : 0;
+  const trail = /\|\s*$/.test(stripped) ? 1 : 0;
+  return pipes - lead - trail + 1;
+}
 
 /**
  * Walk one surface and return its findings plus its `gen:` block bookkeeping.
@@ -264,6 +278,13 @@ export function scanSurface(file, source, tracked) {
   // GFM table rows (pass 3 F7a): a table opens when a pipe-carrying line is
   // followed by a delimiter row and continues while lines carry pipes; the
   // leading pipe is optional in GFM, so body rows without it are rows too.
+  // Pass 7, F1: GFM also requires "The header row must match the delimiter
+  // row in the number of cells. If not, a table will not be recognized" —
+  // with unequal cells the header line is PROSE for the reader, so the
+  // pre-pass must not mark it headerRow and skip its status words (the old
+  // code opened a table on shape alone — a silent false negative). Cell
+  // counting is a declared subset: unescaped pipes only, code spans not
+  // modeled (measured at `e05e5a4`: zero malformed tables in the corpus).
   const tableRow = new Array(lines.length).fill(false);
   const headerRow = new Array(lines.length).fill(false);
   let inTable = false;
@@ -271,7 +292,12 @@ export function scanSurface(file, source, tracked) {
     const hasPipe = lines[i].includes("|");
     if (!inTable) {
       const next = i + 1 < lines.length ? lines[i + 1] : "";
-      if (hasPipe && next.includes("|") && DELIM.test(next)) {
+      if (
+        hasPipe &&
+        next.includes("|") &&
+        DELIM.test(next) &&
+        countCells(lines[i]) === countCells(next)
+      ) {
         inTable = true;
         tableRow[i] = true;
         headerRow[i] = true; // the row that opens the table IS the GFM header
@@ -288,6 +314,7 @@ export function scanSurface(file, source, tracked) {
   let fenceOpenAt = null;
   let fenceInQuote = false;
   let fenceListCol = null; // pass 6, F2: content column of the list item holding the open fence
+  let lastFenceLine = -1; // pass 7, F2: last line that was fence content or a close — never prose
   // Pass 6, F2: the open list items' content columns, outermost first. Only
   // structure lines reach the stack — fence content is literal and the
   // tracking above continues past it, so an example that looks like a marker
@@ -397,6 +424,10 @@ export function scanSurface(file, source, tracked) {
       updateListStack(raw);
     } else {
       const seen = fenceInQuote ? quoteStripped : raw; // pass 6, F1
+      // Pass 7, F2: this line is fence content or a close — never prose — so
+      // the wrap joins below must not reach across it (an inline span dies at
+      // a block boundary per CommonMark).
+      lastFenceLine = i;
       if (fenceClose(seen, fence)) {
         fence = null;
         fenceOpenAt = null;
@@ -429,7 +460,17 @@ export function scanSurface(file, source, tracked) {
     // Pass 5, F4: the above-join also stops at a block boundary — if this line
     // opens a fence, its backticks open a block, not an inline span.
     const above =
-      aboveTicks % 2 === 1 && i > 0 && fenceOpen(quoteStripped) === null
+      aboveTicks % 2 === 1 &&
+      i > 0 &&
+      fenceOpen(quoteStripped) === null &&
+      // Pass 7, F2: the join only crosses between two PROSE lines — the above
+      // line must not be fence-shaped (a close line's three backticks have an
+      // odd count and would complete a phantom token; pass 5, F4 guarded the
+      // opening boundary only) and must not have been fence content (a
+      // container-exit line is prose, but the line above it was literal
+      // content, not a citation).
+      !FENCE_SHAPED.test(aboveRaw.replace(/^(\s*>\s?)+/, "")) &&
+      i - 1 > lastFenceLine
         ? [`${aboveRaw}${raw}`, `${aboveRaw} ${raw}`]
         : [aboveRaw];
     if (above.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
@@ -463,7 +504,10 @@ function git(root, args) {
 }
 
 /** Every path the commit carries — the tracked set file citations are checked
- *  against (pass 3 F1). A function of the commit, not of the machine's disk. */
+ *  against (pass 3 F1). Pass 7, F3: `git ls-files` reads the INDEX, not HEAD —
+ *  in CI the checkout is clean so index == HEAD and the set is a function of
+ *  the commit; in a dirty worktree, staged-but-uncommitted files count as
+ *  tracked (declared limit — the gate is a CI instrument, not a local one). */
 export function trackedFiles(root) {
   return new Set(git(root, ["ls-files", "-z"]).split("\0").filter(Boolean));
 }
@@ -577,18 +621,21 @@ export function verdict(model, { check }) {
 
 function parseArgs(argv) {
   let check = false;
+  let modeSeen = null;
   let root = fileURLToPath(new URL("../../", import.meta.url));
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--check") {
-      check = true;
-      continue;
-    }
-    if (arg === "--report") {
-      // The documented default mode, accepted explicitly (pass 3 F3: the
-      // header, AGENTS rule 10 and the PR body all named `--report`, but
-      // parseArgs refused it as an unknown argument).
-      check = false;
+    if (arg === "--check" || arg === "--report") {
+      // Pass 7, F4: the usage declares [--check|--report] — an xor. Both
+      // flags together are a usage error, not "last wins": a gating
+      // invocation silently degraded to report mode would gate nothing.
+      if (modeSeen !== null && modeSeen !== arg) {
+        throw new GateError(
+          `conflicting mode flags ${JSON.stringify(modeSeen)} and ${JSON.stringify(arg)} (usage: check.mjs [--check|--report] [--root DIR])`,
+        );
+      }
+      modeSeen = arg;
+      check = arg === "--check";
       continue;
     }
     if (arg === "--root") {

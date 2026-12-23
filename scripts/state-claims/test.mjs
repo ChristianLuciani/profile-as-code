@@ -415,7 +415,11 @@ check("English status words are not enforced (rule 10, pass 3 F2)", () => {
 });
 
 check("a pipe-less GFM table body row with a status emoji is a claim (pass 3 F7a)", () => {
-  const { findings } = scan("docs/ROADMAP.md", "M7 | ✅ | done\n--- | ---\nM8 | ✅ | done");
+  // Pass 7, F1: the fixture's delimiter must match the header's cell count —
+  // the old 3-cell header over a 2-cell delimiter is NOT a table per GFM
+  // ("The header row must match the delimiter row in the number of cells"),
+  // and the pass-7 fix correctly refuses to open it.
+  const { findings } = scan("docs/ROADMAP.md", "M7 | ✅ | done\n--- | --- | ---\nM8 | ✅ | done");
   equal(findings.length, 1, "the body row is seen");
   equal(findings[0].line, 3, "the body row, not the header");
   equal(
@@ -725,6 +729,84 @@ check("a null entry inside the allowlist is a GateError (pass 6, F3)", () => {
     }
     assert(threw instanceof GateError, "null entry is a GateError, not a TypeError");
     assert(!String(threw).includes("TypeError"), "no raw TypeError escapes");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+check(
+  "a header whose cell count differs from the delimiter is prose, not a table (pass 7, F1)",
+  () => {
+    // GFM: "The header row must match the delimiter row in the number of
+    // cells. If not, a table will not be recognized" — the header line is then
+    // prose and its status words must be scanned. The old pre-pass opened a
+    // table on shape alone and skipped them silently.
+    const mismatched = scan("docs/ROADMAP.md", "| Abierto | B | C |\n|---|---|\n| x | y | z |");
+    equal(mismatched.findings.length, 1, "the mismatched header is prose: its status word is seen");
+    equal(mismatched.findings[0].line, 1, "the header line itself");
+    const proseOverDelimiter = scan(
+      "docs/ROADMAP.md",
+      "El issue quedó cerrado | sin cita\n|---|---|---|",
+    );
+    equal(proseOverDelimiter.findings.length, 1, "a prose line over a delimiter is prose");
+    equal(proseOverDelimiter.findings[0].line, 1, "the prose line");
+    // controls: a well-formed table still skips its header; no delimiter below still scans
+    equal(
+      scan("docs/ROADMAP.md", "| Abierto | B | C |\n|---|---|---|").findings.length,
+      0,
+      "well-formed header still skipped",
+    );
+    equal(
+      scan("docs/ROADMAP.md", "El issue quedó cerrado | sin cita").findings.length,
+      1,
+      "no delimiter below: still a claim",
+    );
+  },
+);
+
+check("the above-join does not cross a fence close (pass 7, F2)", () => {
+  // A fence close line's three backticks have an odd count; the old join
+  // pasted them into the claim line below and completed a phantom PATH_TOKEN
+  // that cleared the claim. Per CommonMark the inline span dies at the block
+  // boundary — the join only crosses between two prose lines.
+  const source = ["```md", "ejemplo", "```", "docs/ROADMAP.md` el issue está cerrado"].join("\n");
+  const { findings } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the claim after the fence close is seen");
+  equal(findings[0].line, 4, "the claim line");
+  // control: the same claim line with no fence above still finds nothing to join
+  const control = scan("docs/ROADMAP.md", "docs/ROADMAP.md` el issue está cerrado");
+  equal(control.findings.length, 1, "no fence above: the unjoined line is still a claim");
+  // control: a legal wrap between two prose lines still clears
+  const legal = scan("docs/ROADMAP.md", "El issue está cerrado. Ver `docs/\nROADMAP.md` y sigue.");
+  equal(legal.findings.length, 0, "legal wrap between prose lines still clears");
+});
+
+check("conflicting mode flags are a usage error (pass 7, F4)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-modes-"));
+  const run = (args) =>
+    spawnSync(process.execPath, [path.join(here, "check.mjs"), ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+  try {
+    mkdirSync(path.join(dir, "scripts", "state-claims"), { recursive: true });
+    writeFileSync(path.join(dir, "README.md"), "prose\n", "utf8");
+    writeFileSync(
+      path.join(dir, "scripts", "state-claims", "allowlist.json"),
+      JSON.stringify({ entries: [] }),
+      "utf8",
+    );
+    for (const args of [
+      ["--check", "--report"],
+      ["--report", "--check"],
+    ]) {
+      const result = run([...args, "--root", dir]);
+      equal(result.status, 1, `exit for ${JSON.stringify(args)}`);
+      assert(
+        `${result.stdout}${result.stderr}`.includes("E-GATE"),
+        `E-GATE for ${JSON.stringify(args)}: ${result.stdout}${result.stderr}`,
+      );
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
