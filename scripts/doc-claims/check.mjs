@@ -92,10 +92,13 @@
  * fence and its comment is exactly where the claim went stale (#594), so a rule
  * that skipped fences would have missed the defect it was written for.
  *
- * Out of scope BY CLASS (AGENTS rule 8, exactly the two classes AGENTS.md
- * rule 9 names): `CHANGELOG.md` and `docs/research/` are dated records —
- * history is not rewritten, so a version there is evidence, not a live
- * pointer. `docs/build/` is NOT a class: the repo's contract assigns the dated
+ * Out of scope BY CLASS: `CHANGELOG.md` and `docs/research/` are dated
+ * records — history is not rewritten, so a version there is evidence, not a
+ * live pointer. Homes cited, not re-declared (pass 10, F4): the class LIST
+ * lives in ONE home, the `DATED_RECORD` const below (pinned by the
+ * self-test's dated-class pin); AGENTS.md rules 8/9 are the home of the
+ * DOCTRINE — why dated records are out of scope — cited here, not
+ * re-declared. `docs/build/` is NOT a class: the repo's contract assigns the dated
  * build-session records to the per-FILE instrument (docs/ci-cd.md §CI, "one
  * FILE at a time so a new file cannot inherit an old exemption"), which inside
  * the corpus is a `registry.json` `records` entry — see below. Inside the
@@ -120,6 +123,11 @@
  * Usage:
  *   node scripts/doc-claims/check.mjs [--root <dir>] [--registry <file>] [--walk]
  *
+ * `--registry` defaults to the registry anchored NEXT TO THIS SCRIPT (this
+ * repo's), never to `<dir>` — so `--root` without `--registry` is refused
+ * (pass 8, F5): scanning a foreign tree against this repo's exemptions would
+ * be silent. Pass `--registry` explicitly for any foreign tree.
+ *
  * The enumeration is the git index by default (the census is a function of the
  * commit, `scripts/link-check` #442); `--walk` forces the filesystem walk, and
  * the walk is also the fallback when there is no index to read OR the index
@@ -134,6 +142,10 @@
  * `scripts/agnostic-check/test.mjs` guards against) — the self-test therefore
  * passes `--walk` for the fixtures, and also runs trees WITHOUT it — one copy
  * outside any repository, one untracked copy INSIDE a repository — to exercise
+ * (pass 12, F3: historical premise — since pass 3 F3 an EMPTY index falls back
+ * to the walk, so the void-pass threat is gone; the `--walk` fixture runs now
+ * pin the walk path itself, and the untracked-inside-a-repository copy pins
+ * the fallback)
  * the fallback a review caught skipping the class filter (PR #595 F2) and the
  * void pass (pass 3, F3).
  */
@@ -182,31 +194,49 @@ const SCOPE = [
   /^packages\/renderers\/[^/]+\/README\.md$/,
 ];
 
-/** The dated-record classes, out of scope by class — the declaration lives in
- *  ONE home, the header above (which classes the contract names, and why
- *  `docs/build/` is per-FILE, never by class); this const only lists the
- *  patterns (PR #595 review pass 4, F4). */
-const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
+/** The dated-record classes, out of scope by class. The LIST lives in ONE
+ *  home — this const, pinned by the self-test's dated-class pin; the header
+ *  prose, docs/ci-cd.md and ci.yml cite it. AGENTS.md rules 8/9 are the home
+ *  of the DOCTRINE (why dated records are out of scope), not of the list;
+ *  `docs/build/` is per-FILE, never by class (PR #595 review pass 4, F4;
+ *  pass 10, F4). */
+export const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 
 /** Directories never descended into: VCS, installs, build output, worktrees. */
 const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
 
-/** A canonical claim: the one form the gate can resolve to a manifest. */
 /** A canonical claim: the one form the gate can resolve to a manifest. The
  *  right boundary mirrors BARE's (pass 7, F2): `(?![\w-])(?!\.\d)` — the gate
  *  verifies only a version it reads WHOLE, never a prefix, so a dotted quad
  *  (`@…@0.6.0.1`) or attached garbage (`@…@0.6.0beta`) is not parsed as the
  *  `0.6.0` claim and verified against the wrong version. What remains is
- *  caught by MALFORMED below, fail-closed. */
+ *  caught by MALFORMED below, fail-closed. Pass 8, F1: an optional `v`
+ *  prefix is part of the claim (`@…@v0.5.0` — this repo's own tag form,
+ *  README:36) and is stripped by the capture group, so the comparison uses
+ *  the bare version; without it the v-form was invisible corpus-wide. Pass 8,
+ *  F2: the prerelease/build suffix may not END in a dot — the old class
+ *  swallowed a sentence-final period (`0.6.0-beta.` captured with the dot
+ *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. Pass 10,
+ *  F1: the package-name class mirrors npm's grammar (dots, underscores and
+ *  tildes are valid in names); the narrower `[a-z0-9-]+` let a
+ *  canonical-shaped token whose name fell outside it match NEITHER CLAIM
+ *  nor MALFORMED — silent corpus-wide, against the fail-closed promise.
+ *  Pass 11, F4: the class also admits UPPERCASE (legacy npm names carry
+ *  it) — an uppercase-named token now matches CLAIM and fails UNKNOWN
+ *  (fail-closed) instead of matching neither regex silently; npm forbids
+ *  uppercase in NEW names, so the live risk was ~0, but the boundary is now
+ *  declared here rather than ambiguous. */
 const CLAIM =
-  /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+  /@profile-as-code\/([a-zA-Z0-9._~-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
-/** A canonical-shaped token that starts like a version but is not a
- *  well-formed claim (pass 7, F2): digit-anchored so dist-tags (`@latest`)
- *  stay out of scope — they resolve at install time and can never go stale.
- *  Runs on the line AFTER well-formed claims were stripped, so it sees only
- *  what CLAIM could not read whole. */
-const MALFORMED = /@profile-as-code\/[a-z0-9-]+@\d[^\s`]*/g;
+/** A canonical-shaped token that starts like a dotted version but is not a
+ *  well-formed claim (pass 7, F2; pass 8, F1 anchor): optional `v`, digits,
+ *  then a DOT — so dist-tags stay out of scope twice over (`@latest` has no
+ *  digit; `@2fa` has no dot after the digits) while `v0.5.0.1`, `0.6` and
+ *  `0.6.0beta` are all caught. Runs on the line AFTER well-formed claims
+ *  were stripped, so it sees only what CLAIM could not read whole. Its name
+ *  class mirrors CLAIM's (pass 10, F1; pass 11, F4 uppercase). */
+const MALFORMED = /@profile-as-code\/[a-zA-Z0-9._~-]+@v?\d+\.[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
@@ -227,7 +257,7 @@ const MALFORMED = /@profile-as-code\/[a-z0-9-]+@\d[^\s`]*/g;
  * hyphenated section reference (`section-2.2.1`); declared residual, see the
  * header.
  */
-const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?![\w-])(?!\.\d)/g;
+const BARE = /(?<![\w./§-])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
 /** Registry keys per list: anything else is a typo the gate refuses to read past. */
 const ENTRY_KEYS = {
@@ -235,9 +265,14 @@ const ENTRY_KEYS = {
   records: new Set(["path", "reason", "trigger"]),
 };
 
-/** An `allow` form declares a bare version that is not a CLI claim. */
+/** Keys an `allow` registry entry may carry; the form itself is validated by
+ *  ALLOW_FORM below. */
 const ALLOW_KEYS = new Set(["form", "reason", "trigger"]);
-const ALLOW_FORM = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+/** An `allow` form declares a bare version that is not a CLI claim. Pass 9,
+ *  F2: the suffix class mirrors CLAIM/BARE (pass 8, F2) — it may not end in
+ *  a dot, or the registry would validate a form no capture can ever match
+ *  (permanent W-REGISTRY-UNUSED plus the bare version keeps failing FORM). */
+const ALLOW_FORM = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?$/;
 
 function readJson(file, what) {
   let text;
@@ -436,9 +471,18 @@ function trackedMarkdown(root) {
 
 /**
  * Every Markdown file under `root`, sorted: the walk for a tree outside version control.
- * Directories are entered by REALPATH once (PR #595 review F4): the walk follows
- * symlinked directories on purpose, and without the visited set a symlink cycle
- * recursed without bound until the stack blew.
+ * Directories are entered by REALPATH once (PR #595 review F4): without the
+ * visited set a symlink cycle recursed without bound until the stack blew —
+ * the set stays as defense-in-depth. Pass 10, F3: a symlink whose realpath
+ * ESCAPES the root is not followed — it is not part of the tree being
+ * verified, and following it would read documents outside the repo under a
+ * lexically in-scope path. Pass 11, F2: a symlinked DIRECTORY is not
+ * descended into at all — git tracks the link, never through it, so the
+ * index enumeration cannot see such content and following it made the two
+ * enumerations disagree (lexically order-dependent, via the visited set).
+ * Symlinked FILES still count (git tracks them; the index sees them), and a
+ * contained link to a directory (the cycle fixture `docs/loop -> ..`) is
+ * simply skipped, which terminates the cycle by construction.
  */
 function walkMarkdown(dir, root, acc = [], visited = new Set()) {
   let real;
@@ -459,14 +503,40 @@ function walkMarkdown(dir, root, acc = [], visited = new Set()) {
   for (const entry of entries) {
     if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
-    let isDir = entry.isDirectory();
-    if (!isDir && entry.isSymbolicLink()) {
+    if (entry.isSymbolicLink()) {
+      let target = null;
       try {
-        isDir = statSync(full).isDirectory();
+        target = realpathSync(full);
       } catch {
-        isDir = false;
+        target = null; // broken link: the existing handling below applies
+      }
+      if (target !== null) {
+        let base;
+        try {
+          base = realpathSync(root);
+        } catch {
+          base = path.resolve(root);
+        }
+        // Pass 10, F3: a link whose realpath escapes the root is not part of
+        // the tree being verified.
+        if (target !== base && !target.startsWith(base + path.sep)) continue;
+        // Pass 11, F2: a symlinked DIRECTORY is not descended into. Git
+        // tracks the link, never through it, so the index enumeration cannot
+        // see such content — following it made the two enumerations disagree
+        // (and lexically order-dependent: the visited realpath set let an
+        // alias sorting before its target swallow the target's own path).
+        // Symlinked FILES still count: git tracks them and the index sees
+        // them, so both enumerations agree on them.
+        let isDirTarget = false;
+        try {
+          isDirTarget = statSync(full).isDirectory();
+        } catch {
+          isDirTarget = false;
+        }
+        if (isDirTarget) continue;
       }
     }
+    const isDir = entry.isDirectory();
     if (isDir) walkMarkdown(full, root, acc, visited);
     else if (entry.name.endsWith(".md")) {
       acc.push(path.relative(root, full).split(path.sep).join("/"));
@@ -507,7 +577,32 @@ export function corpus(root, walk) {
   const enumerated = walk ? null : trackedMarkdown(root);
   const files =
     enumerated !== null && enumerated.length > 0 ? enumerated : walkMarkdown(root, root);
-  return files.filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel)).sort();
+  // Pass 11, F1: the index enumeration lists LEXICAL paths, so a committed
+  // symlink (`docs/leak.md -> /fuera/secret.md`) reached readDocument with no
+  // containment — its target outside the root was read and judged (CI runs
+  // this path; the walk already skipped such links, pass 10 F3, so the two
+  // enumerations disagreed on the same tree and the verdict depended on the
+  // machine, not the commit). BOTH enumerations now run the same containment
+  // predicate: a file whose realpath escapes the root is not part of the
+  // tree being verified. Unreadable paths stay in (readDocument's GateError
+  // keeps the read fail-closed).
+  let base = null;
+  const readableFile = (rel) => {
+    try {
+      if (base === null) base = realpathSync(root);
+      const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+      const real = realpathSync(path.join(root, rel));
+      // Pass 12, F1: a `.md`-named symlink to a DIRECTORY inside the root
+      // passed containment but readFileSync throws EISDIR on the index path
+      // (the walk skips it, pass 11 F2) — both enumerations now exclude it.
+      return real.startsWith(prefix) && !statSync(real).isDirectory();
+    } catch {
+      return true;
+    }
+  };
+  return files
+    .filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel) && readableFile(rel))
+    .sort();
 }
 
 function readDocument(root, rel) {
@@ -526,11 +621,15 @@ function inspect({ rel, text, versions, cliVersion, canonical, allow, record, fi
   const lines = text.split("\n");
   const counts = { claims: 0, suppressed: 0, bare: 0 };
   for (const [index, line] of lines.entries()) {
-    let stripped = line;
+    // Pass 9, F1: strip ALL well-formed claims with ONE regex replace, not a
+    // per-match string replace — string replace cuts the FIRST occurrence,
+    // which can be a prefix of a malformed token earlier on the line
+    // (`@…@0.6.0.1` contains `@…@0.6.0`), so the finding accused the
+    // well-formed claim and absolved the malformed one.
+    const stripped = line.replace(CLAIM, " ");
     for (const match of line.matchAll(CLAIM)) {
       const [, name, version] = match;
       const packageName = `@profile-as-code/${name}`;
-      stripped = stripped.replace(match[0], " ");
       if (record) {
         counts.suppressed += 1;
         continue;
@@ -707,6 +806,8 @@ export function check(options = {}) {
 
 function parseArgs(argv) {
   const options = { root: undefined, registryPath: DEFAULT_REGISTRY, walk: false };
+  let rootSeen = false;
+  let registrySeen = false;
   const flags = new Map([
     ["--root", "root"],
     ["--registry", "registryPath"],
@@ -728,7 +829,19 @@ function parseArgs(argv) {
       throw new GateError(`${flag} needs a value`);
     }
     options[key] = value;
+    if (key === "root") rootSeen = true;
+    if (key === "registryPath") registrySeen = true;
     index += 1;
+  }
+  // Pass 8, F5: --root without --registry would scan <dir> against THIS
+  // repo's registry (DEFAULT_REGISTRY is anchored next to the script, not in
+  // <dir>) — on a foreign tree that happens to contain the same paths, this
+  // repo's exemptions would apply silently. Refuse it; the usage line
+  // declares the anchor.
+  if (rootSeen && !registrySeen) {
+    throw new GateError(
+      "--root without --registry would scan that tree against this repo's registry (anchored next to the script, not in <dir>) — pass --registry explicitly (usage: check.mjs [--root <dir>] [--registry <file>] [--walk])",
+    );
   }
   return options;
 }

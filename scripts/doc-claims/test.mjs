@@ -27,7 +27,10 @@
  *   - `CHANGELOG.md` is out of scope by class (AGENTS rule 8), so its history
  *     passes untouched (`pass-dated-record-class`);
  *   - a claim naming a package no manifest declares fails closed
- *     (`fail-unknown-package`);
+ *     (`fail-unknown-package`), and so does one whose package name falls
+ *     outside the old `[a-z0-9-]` class — npm allows `.`/`_`/`~`, and the
+ *     widened class leaves no canonical-shaped token that matches neither
+ *     CLAIM nor MALFORMED (`fail-unknown-package-name-class`, pass 10 F1);
  *   - a registry entry without a removal trigger is refused, and so is one that
  *     names a path outside the corpus — a record entry there would verify
  *     nothing (`fail-registry-invalid`, `fail-registry-record-out-of-scope`);
@@ -65,8 +68,12 @@
  * repository; `voidPassCase` pins the two enumeration holes a review found
  * (pass 3, F3/F4): an untracked tree INSIDE a repository must not pass in
  * void on an empty index, and a tracked dotfile must be excluded on both
- * paths. `symlinkCycleCase` pins the walk's visited-realpath guard (pass 4,
- * F3): a `docs/loop -> ..` cycle must terminate and add no document.
+ * paths. `symlinkCycleCase` pins cycle termination (pass 4, F3; mechanism
+ * updated pass 12, F4 — symlinked dirs are not descended since pass 11 F2):
+ * a `docs/loop -> ..` cycle must terminate and add no document.
+ * `symlinkEscapeCase` pins the walk's root containment (pass 10, F3): a
+ * symlinked directory whose realpath escapes the root adds no document —
+ * the walk verifies the tree it was given, not the filesystem around it.
  * `driftGuardCase` pins the corpus agreement with `scripts/link-check`
  * (pass 4, F1): it imports link-check's exported `listMarkdown` and asserts
  * both gates enumerate the same corpus — minus the dated classes — on this
@@ -79,6 +86,7 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -91,7 +99,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { listMarkdown } from "../link-check/check.mjs";
-import { check, corpus, isDatedRecord } from "./check.mjs";
+import { check, corpus, DATED_RECORD, isDatedRecord } from "./check.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(here, "fixtures");
@@ -350,14 +358,14 @@ function voidPassCase() {
 voidPassCase();
 
 /**
- * The symlink-cycle pin (PR #595 review pass 4, F3). The walk follows symlinked
- * directories on purpose and guards the recursion with a visited set of
- * realpaths; without it a cycle re-entered the same directory until the kernel
- * refused the path (ELOOP) or the stack blew — the header promises the guard,
- * so the self-test must prove it. The pin copies the clean fixture, walks it
- * once as the baseline, then adds `docs/loop -> ..` (entering it re-reaches the
- * root, already visited) and walks again: the run must terminate with the SAME
- * output — the cycle adds no document and no error.
+ * The symlink-cycle pin (PR #595 review pass 4, F3). Pass 12, F4: the
+ * mechanism attribution is updated — since pass 11 F2 the walk does NOT
+ * descend into symlinked directories, so `docs/loop -> ..` is skipped and the
+ * cycle terminates by construction (the visited realpath set stays as
+ * defense-in-depth, check.mjs declares it). The pin copies the clean fixture,
+ * walks it once as the baseline, then adds `docs/loop -> ..` and walks again:
+ * the run must terminate with the SAME output — the cycle adds no document
+ * and no error.
  */
 function symlinkCycleCase() {
   const source = path.join(fixturesDir, "pass-clean");
@@ -383,7 +391,7 @@ function symlinkCycleCase() {
     const cycled = run(["--registry", registryPath, "--walk"]);
     if (cycled.status !== baseline.status) {
       problems.push(
-        `cycle run exited ${cycled.status} != baseline ${baseline.status} — the visited set must terminate the walk, not ELOOP or overflow`,
+        `cycle run exited ${cycled.status} != baseline ${baseline.status} — the walk must terminate the cycle (symlinked dirs are not descended), not ELOOP or overflow`,
       );
     }
     if (cycled.output !== baseline.output) {
@@ -398,13 +406,170 @@ function symlinkCycleCase() {
     failed += 1;
     console.error(`FAIL symlink-cycle pin: ${problems.join("; ")}`);
   } else {
-    console.log(
-      "ok   symlink-cycle pin (visited realpath set terminates the walk; cycle adds nothing)",
-    );
+    console.log("ok   symlink-cycle pin (symlinked dir not descended; cycle adds nothing)");
   }
 }
 
 symlinkCycleCase();
+
+/**
+ * Pass 10, F3: the walk must not follow a symlink whose realpath escapes the
+ * root — a committed `docs/x -> /fuera` would otherwise read documents
+ * outside the repo under a lexically in-scope path. The pin copies the
+ * pass-clean tree, points a symlinked directory at an OUTSIDE directory
+ * carrying a claim that would fail if read, and asserts the run is
+ * byte-identical to the symlink-free baseline.
+ */
+function symlinkEscapeCase() {
+  const source = path.join(fixturesDir, "pass-clean");
+  const copy = mkdtempSync(path.join(tmpdir(), "doc-claims-escape-"));
+  const outside = mkdtempSync(path.join(tmpdir(), "doc-claims-outside-"));
+  const run = (args) => {
+    const result = spawnSync(process.execPath, [checkPath, "--root", copy, ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  // Bounded like every other spawnSync in this file (pass 6, F2).
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: copy,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    });
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), copy, { recursive: true });
+    const registryPath = path.join(copy, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    const baseline = run(["--registry", registryPath, "--walk"]);
+    if (baseline.status !== 0) {
+      problems.push(`escape-free baseline exited ${baseline.status}, expected 0`);
+    }
+    writeFileSync(path.join(outside, "evil.md"), "instalá `@profile-as-code/cli@9.9.9`\n");
+    symlinkSync(outside, path.join(copy, "docs", "escape"), "dir");
+    const escaped = run(["--registry", registryPath, "--walk"]);
+    if (escaped.status !== baseline.status || escaped.output !== baseline.output) {
+      problems.push(
+        `out-of-root symlink changed the verdict (status ${escaped.status} vs baseline ${baseline.status}) — the walk must not read outside the root:\n${escaped.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
+      );
+    }
+    // Pass 11, F1: the INDEX path (the CI default) must skip the same link —
+    // a committed symlinked .md whose target lives outside the root was read
+    // and judged there, so the two enumerations disagreed on the same tree.
+    symlinkSync(path.join(outside, "evil.md"), path.join(copy, "docs", "leak.md"));
+    if (git("init", "-q").status !== 0 || git("add", "-A").status !== 0) {
+      problems.push("git init/add failed — the index-path pin needs a real repository");
+    } else {
+      const indexed = run(["--registry", registryPath]);
+      const walked = run(["--registry", registryPath, "--walk"]);
+      if (indexed.status !== baseline.status || indexed.output !== baseline.output) {
+        problems.push(
+          `index path read outside the root (status ${indexed.status} vs baseline ${baseline.status}):\n${indexed.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
+        );
+      }
+      if (walked.output !== indexed.output) {
+        problems.push(
+          `index path and walk disagree on the escaped tree:\n${indexed.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`,
+        );
+      }
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL symlink-escape pin: ${problems.join("; ")}`);
+  } else {
+    console.log(
+      "ok   symlink-escape pin (out-of-root symlink adds no document, both enumerations)",
+    );
+  }
+}
+
+symlinkEscapeCase();
+
+/**
+ * Pass 11, F2: a symlinked directory is not descended into — git tracks the
+ * link, never through it, so the index cannot see such content and following
+ * it made the two enumerations disagree (lexically order-dependent: the
+ * visited realpath set let an alias sorting before its target swallow the
+ * target's own path). The pin builds a tree whose `docs/amirror -> zreal`
+ * directory alias sorts BEFORE its in-scope target directory and asserts
+ * both enumerations report the target's own path and agree byte-for-byte.
+ */
+function symlinkAliasCase() {
+  const source = path.join(fixturesDir, "fail-stale-canonical");
+  const repo = mkdtempSync(path.join(tmpdir(), "doc-claims-alias-"));
+  const run = (args) => {
+    const result = spawnSync(process.execPath, [checkPath, "--root", repo, ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+    });
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), repo, { recursive: true });
+    const registryPath = path.join(repo, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    // An in-scope target DIRECTORY whose name sorts AFTER the alias that
+    // points at it.
+    mkdirSync(path.join(repo, "docs", "zreal"), { recursive: true });
+    cpSync(path.join(repo, "docs", "GUIDE.md"), path.join(repo, "docs", "zreal", "GUIDE.md"));
+    symlinkSync("zreal", path.join(repo, "docs", "amirror"), "dir");
+    // Pass 12, F1: a `.md`-named symlink to a DIRECTORY inside the root —
+    // the index path listed it, passed containment, and readFileSync threw
+    // EISDIR (the walk skips it); both enumerations must exclude it now.
+    symlinkSync("zreal", path.join(repo, "docs", "linkmd.md"));
+    if (git("init", "-q").status !== 0 || git("add", "-A").status !== 0) {
+      problems.push("git init/add failed — the alias pin needs a real repository");
+    } else {
+      const indexed = run(["--registry", registryPath]);
+      const walked = run(["--registry", registryPath, "--walk"]);
+      if (indexed.output !== walked.output) {
+        problems.push(
+          `index path and walk disagree on the aliased tree:\n${indexed.output.trimEnd()}\n--- walked ---\n${walked.output.trimEnd()}`,
+        );
+      }
+      if (walked.output.includes("amirror")) {
+        problems.push(
+          "the walk reported the alias path — a symlinked directory must not be descended into",
+        );
+      }
+      if (!walked.output.includes("zreal")) {
+        problems.push("the walk lost the target's own path — the corpus must keep docs/zreal/");
+      }
+      if (indexed.output.includes("linkmd") || walked.output.includes("linkmd")) {
+        problems.push(
+          "a .md-named symlink to a directory entered the corpus — both enumerations must exclude it",
+        );
+      }
+    }
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL symlink-alias pin: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   symlink-alias pin (symlinked dir not descended; enumerations agree)");
+  }
+}
+
+symlinkAliasCase();
 
 /**
  * The drift guard (PR #595 review pass 4, F1). This gate's corpus mirrors
@@ -453,6 +618,62 @@ function driftGuardCase() {
 }
 
 driftGuardCase();
+
+/**
+ * Pass 8, F3: the by-class exemption list is the gate's largest fail-open
+ * surface, and the drift guard subtracts it from BOTH corpora — an edit to
+ * DATED_RECORD moved both sides together and the guard stayed green. Pin the
+ * list's CONTENT here, so any edit fails this suite until the pin is
+ * deliberately updated (the header's promise — "any future edit to either
+ * gate's scope … fails here" — becomes true for the class list too).
+ */
+{
+  const problems = [];
+  const expected = ["^CHANGELOG\\.md$", "^docs\\/research\\/"];
+  const actual = DATED_RECORD.map((pattern) => pattern.source);
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    problems.push(`DATED_RECORD drifted: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+  }
+  if (DATED_RECORD.length !== 2)
+    problems.push(`DATED_RECORD has ${DATED_RECORD.length} patterns, expected 2`);
+  // and the class filter actually excludes exactly those shapes from the corpus
+  const root = path.resolve(here, "..", "..");
+  const corpusFiles = corpus(root, true);
+  for (const file of corpusFiles) {
+    if (isDatedRecord(file)) problems.push(`corpus() carries a dated record: ${file}`);
+  }
+  if (!corpusFiles.includes("README.md")) problems.push("corpus() lost README.md");
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL dated-class pin: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   dated-class pin (DATED_RECORD content + corpus exclusion)");
+  }
+}
+
+/**
+ * Pass 8, F5: `--root` without `--registry` is refused — it would scan the
+ * foreign tree against THIS repo's registry (anchored next to the script).
+ */
+{
+  const dir = mkdtempSync(path.join(tmpdir(), "doc-claims-rootonly-"));
+  try {
+    const result = spawnSync(process.execPath, [checkPath, "--root", dir], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    if (result.status !== 1 || !output.includes("E-GATE") || !output.includes("--registry")) {
+      failed += 1;
+      console.error(`FAIL --root without --registry: exit ${result.status}, output: ${output}`);
+    } else {
+      console.log("ok   --root without --registry is refused (E-GATE)");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * The production case: the no-`--root` run reads the git INDEX and the

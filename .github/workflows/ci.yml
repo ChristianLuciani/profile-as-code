@@ -164,9 +164,10 @@ jobs:
       # shipped version part of the preparation, and the README was the one
       # surface no gate read (#505, #531). The site barrier cannot close it:
       # that gate reads the surfaces the PAGE publishes, after the workspace is
-      # built. Homes cited, not re-declared: the R2 version boundary and the
-      # dated-record classes live in the header of
-      # `scripts/doc-claims/check.mjs`; the rule summaries live in
+      # built. Homes cited, not re-declared: the R2 version boundary lives in
+      # the header of `scripts/doc-claims/check.mjs`, the dated-record class
+      # LIST in its `DATED_RECORD` const (pinned by the self-test), and the
+      # doctrine in AGENTS.md rules 8/9. The rule summaries live in
       # `docs/ci-cd.md` §CI, the runbook home for step descriptions. Zero deps,
       # so it runs before `pnpm install`; the self-test's own header declares
       # its pins.
