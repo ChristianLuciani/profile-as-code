@@ -16,7 +16,7 @@
   rule: min-chars
   value: 40
   surface: bio
-  note: "Una descripción de menos de 40 chars no dice qué hace el artefacto; el piso es juicio de esta skill, no un límite de GitHub."
+  note: "Una descripción de menos de 40 chars no dice qué hace el artefacto; el piso es juicio de esta skill, no un límite de GitHub. [?] 2026-12-23"
 
 - id: repo-topic-max-chars
   platform: github-repo-meta
@@ -29,22 +29,22 @@
   platform: github-repo-meta
   rule: fact-present
   value: true
-  note: "La versión, la fecha y el link de la metadata salen del release row (`pasco release plan`) y del SSOT; un dato que la superficie agrega y el SSOT no tiene es un FAIL de revisión (no lo ejecuta pasco check en v1)."
+  note: "La versión, la fecha y el link de la metadata salen del release row (`pasco release plan`) y del SSOT; un dato que la superficie agrega y el SSOT no tiene es un FAIL de revisión (no lo ejecuta pasco check en v1). [?] 2026-12-23"
 
 - id: repo-links-identity
   platform: github-repo-meta
   rule: link-in-identity
   value: true
-  note: "Toda URL escrita en la descripción o las notas vive en `identity.links` (regla drift §15.4)."
+  note: "Toda URL escrita en la descripción o las notas vive en `identity.links` (regla drift §15.4). [?] 2026-12-23"
 
 - id: repo-geo-consistent
   platform: github-repo-meta
   rule: geo-consistent
   value: true
-  note: "Los hechos de la metadata coinciden con el resto de superficies (README, npm): misma versión, mismo nombre, mismo link canónico."
+  note: "Los hechos de la metadata coinciden con el resto de superficies (README, npm): misma versión, mismo nombre, mismo link canónico. [?] 2026-12-23"
 
 - id: repo-lang-en
   platform: github-repo-meta
   rule: lang-present
   value: en
-  note: "La metadata del artefacto va en EN (D8/§11) aunque las notas del release puedan traducirse; el repo es la superficie internacional."
+  note: "La metadata del artefacto va en EN (D8/§11) aunque las notas del release puedan traducirse; el repo es la superficie internacional. [?] 2026-12-23"

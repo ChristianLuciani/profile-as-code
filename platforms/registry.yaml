@@ -109,8 +109,9 @@ families:
     display: Messaging channels
     purpose: "owner-addressed contact channels — the handle IS the channel (a WhatsApp number, D35/#571/#563); a claimed row carries the channel's contact URL and the per-channel copy and caps live in skills/, never in the engine. discord/slack/telegram stay un-bucketed until #574 buckets them"
 
-# All 49 enum members with status: member, then the declared backlog with status:
-# backlog. Member order is deliberate and IS the SPEC family-table order:
+# Every enum member with status: member, then the declared backlog with status:
+# backlog. (The member count is projected — SPEC §6 / README — never typed
+# here, rule 8.) Member order is deliberate and IS the SPEC family-table order:
 # creator-monetization members, then the freelance member, then the un-bucketed
 # remainder (the slice grouping — membership/tip/donation/storefront — is prose in
 # §6, not the row order). The generated SPEC family table preserves this order;

@@ -15,34 +15,34 @@
   rule: max-chars
   value: 180
   surface: bio
-  note: "Curated soft cap for the PROFILE-header bio ([?] Substack documents no bio limit; ~26 words before truncation is [EXPERTO], SOTA-2026 §1, §6, fetched 2026-11-05). The limit executor scopes a cap by platform+surface, not by bios length band: a workspace that copies this row also measures its long (About) bio against it, so keep the row as curation and read the About by shape, not by chars."
+  note: "Curated soft cap for the PROFILE-header bio ([?] Substack documents no bio limit; ~26 words before truncation is expert judgment, SOTA-2026 §1, §6, fetched 2026-11-05). The limit executor scopes a cap by platform+surface, not by bios length band: a workspace that copies this row also measures its long (About) bio against it, so keep the row as curation and read the About by shape, not by chars."
 
 - id: s-facts-identity
   platform: substack
   rule: fact-present
   value: true
-  note: "The paste sheet `pasco build substack` writes (#483) is compared with the current SSOT render in BOTH directions — a URL, date or number added or omitted, and a text difference with no token to explain it (WARN, D12; `pasco audit` grades the class). It covers the identity bodies: profile header + publication copy (SOTA-2026 §7, §9); a line the SSOT does not declare is omitted, and a workspace with no substack bio and no newsletter leaves no artifact. A surface with no artifact at all is NOT RUN, never a pass. `link-in-identity` is a separate premise."
+  note: "The paste sheet `pasco build substack` writes (#483) is compared with the current SSOT render in BOTH directions — a URL, date or number added or omitted, and a text difference with no token to explain it (WARN, D12; `pasco audit` grades the class). It covers the identity bodies: profile header + publication copy (SOTA-2026 §7, §9); a line the SSOT does not declare is omitted, and a workspace with no substack bio and no newsletter leaves no artifact. A surface with no artifact at all is NOT RUN, never a pass. `link-in-identity` is a separate premise. [?] 2026-11-05"
 
 - id: s-links-identity
   platform: substack
   rule: link-in-identity
   value: true
-  note: "Every URL on the surface comes from identity.links or newsletter.url — the profile's links field is the one home; the bio carries no inline links (SOTA-2026 §1, §7)."
+  note: "Every URL on the surface comes from identity.links or newsletter.url — the profile's links field is the one home; the bio carries no inline links (SOTA-2026 §1, §7). [?] 2026-11-05"
 
 - id: s-geo-consistent
   platform: substack
   rule: geo-consistent
   value: true
-  note: "Facts consistent with CV/LinkedIn/GitHub = citability; the profile and the About page are public and indexable, the citation unit is a section heading plus its claim resolving to newsletter.url (SOTA-2026 §9)."
+  note: "Facts consistent with CV/LinkedIn/GitHub = citability; the profile and the About page are public and indexable, the citation unit is a section heading plus its claim resolving to newsletter.url (SOTA-2026 §9). [?] 2026-11-05"
 
 - id: s-live
   platform: substack
   rule: url-live
   value: true
-  note: "The profile URL and the publication URL resolve — help-center and public pages return Cloudflare 403 to plain fetchers; verify the live page with a browser (SOTA-2026 Method, §5)."
+  note: "The profile URL and the publication URL resolve — help-center and public pages return Cloudflare 403 to plain fetchers; verify the live page with a browser (SOTA-2026 Method, §5). [?] 2026-11-05"
 
 - id: s-lang
   platform: substack
   rule: lang-present
   value: en
-  note: "EN required (D8/SPEC §11); compile makes no per-row fallback, so an empty bio/description is a visible gap, not silence. A Spanish publication is a separate surface with its own canonical URL (SOTA-2026 §9)."
+  note: "EN required (D8/SPEC §11); compile makes no per-row fallback, so an empty bio/description is a visible gap, not silence. A Spanish publication is a separate surface with its own canonical URL (SOTA-2026 §9). [?] 2026-11-05"

@@ -8,28 +8,28 @@
   platform: github-readme
   rule: max-chars
   value: 280
-  note: "Bio corta (one-liner) — el README se lee en ~30s (SOTA-2026 §1)."
+  note: "Bio corta (one-liner) — el README se lee en ~30s (SOTA-2026 §1). [?] 2026-10-05"
 
 - id: gh-facts-identity
   platform: github-readme
   rule: fact-present
   value: true
-  note: "El README que escribió `pasco build` se compara contra el render actual del SSOT en los dos sentidos: URL, fecha o número que la superficie agrega u omite, y texto que ningún token explica (WARN, D12; `pasco audit` lo gradúa). `link-in-identity` es una premisa aparte."
+  note: "El README que escribió `pasco build` se compara contra el render actual del SSOT en los dos sentidos: URL, fecha o número que la superficie agrega u omite, y texto que ningún token explica (WARN, D12; `pasco audit` lo gradúa). `link-in-identity` es una premisa aparte. [?] 2026-12-23"
 
 - id: gh-links-identity
   platform: github-readme
   rule: link-in-identity
   value: true
-  note: "Toda URL del README vive en identity.links (regla drift)."
+  note: "Toda URL del README vive en identity.links (regla drift). [?] 2026-12-23"
 
 - id: gh-geo-consistent
   platform: github-readme
   rule: geo-consistent
   value: true
-  note: "Hechos consistentes con las otras superficies (CV, LinkedIn) = citabilidad."
+  note: "Hechos consistentes con las otras superficies (CV, LinkedIn) = citabilidad. [?] 2026-12-23"
 
 - id: gh-cta-one
   platform: github-readme
   rule: lang-present
   value: en
-  note: "EN requerido (D8/§11); un CTA primario por variante."
+  note: "EN requerido (D8/§11); un CTA primario por variante. [?] 2026-12-23"
