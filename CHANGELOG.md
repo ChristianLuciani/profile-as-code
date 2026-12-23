@@ -32,8 +32,9 @@ minor versions may contain breaking contract changes.
   carries `https://wa.me/<digits>`). `pasco entity --jsonld` emits a schema.org
   `ContactPoint` (`telephone` derived from the claimed handle's digits with the
   `+` restored, `contactType: "customer service"`) for a claimed `whatsapp`
-  handle — only claimed, never `whatsapp-personal` — and a `wa.me` URL is never
-  a `sameAs` member (a telephone is a contact channel, not a profile page).
+  handle — only claimed, never `whatsapp-personal` — and a claimed handle's
+  `wa.me` URL is never a `sameAs` member (a telephone is a contact channel, not
+  a profile page; `links[]` rows are gated solely by D34 `visibility`).
   The personal number is declared as an `identity.links[]` row whose D34
   `visibility` field gates publication — consumed, not reimplemented. Additive:
   a workspace that declares no WhatsApp channel emits byte-identical JSON-LD,

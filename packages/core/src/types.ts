@@ -200,7 +200,9 @@ export interface GeoSection {
 /** v2.1 (D35, #571/#563): a schema.org ContactPoint node — emitted for a claimed
  *  `whatsapp` (Business) handle, with `telephone` derived from the handle's digits
  *  (E.164, the `+` restored; the handle stores the number without it). Never for
- *  `whatsapp-personal`, and a `wa.me` URL is never a `sameAs` member. */
+ *  `whatsapp-personal`, and a claimed handle's `wa.me` URL is never a `sameAs`
+ *  member (D35 scopes the rule to the handle path; `identity.links[]` rows are
+ *  gated solely by D34's `visibility`). */
 export interface ContactPointLd {
   "@type": "ContactPoint";
   telephone: string;

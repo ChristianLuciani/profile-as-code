@@ -306,6 +306,30 @@ describe("D34 link visibility (schema v2.1, #586) — sameAs and @id", () => {
     expect(entityId(profile.identity)).toBe("https://ada.example");
   });
 
+  it("a links[] row carrying a wa.me URL is gated by D34 visibility alone (PR #601 review F2)", () => {
+    // D35 scopes the "wa.me never in sameAs" rule to the claimed-handle path;
+    // a links[] row is free-form (platform is a plain string) and its publication
+    // is the owner's visibility declaration — pinned so the scoping cannot drift.
+    const profile = profileWith([
+      {
+        platform: "whatsapp-personal",
+        url: "https://wa.me/593991234567",
+        role: "realization",
+        visibility: "private",
+      },
+      {
+        platform: "whatsapp-personal",
+        url: "https://wa.me/593991234567",
+        role: "identity",
+        visibility: "private",
+      },
+    ]);
+    expect(sameAsUrls(profile)).toEqual([]);
+    expect(entityId(profile.identity)).toBe("https://ada.example");
+    const view = structuredData(profile, "en");
+    expect(JSON.stringify(view)).not.toContain("wa.me");
+  });
+
   it("a private role:identity link yields no @id when it is the only anchor", () => {
     const profile = {
       identity: {
