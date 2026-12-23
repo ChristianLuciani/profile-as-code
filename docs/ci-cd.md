@@ -170,9 +170,8 @@ One job, **`ci`**, required on every PR and push to `main`:
    content is scanned on purpose: a version in a code block is one a reader
    copies, and the README's tree diagram is the fence the defect actually lived
    in. Zero deps, no install — before `pnpm install`; the fixture self-test's
-   own header declares its pins (the NO-INDEX fallback, the symlink cycle,
-   the corpus drift guard with `scripts/link-check`, the git-index
-   enumeration) — this runbook cites that home instead of re-explaining them.
+   own header declares its pins — this runbook cites that home instead of
+   re-explaining them.
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
    node-only, before install to fail fast: `packages/server` must depend on

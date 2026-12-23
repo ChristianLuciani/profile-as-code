@@ -68,8 +68,9 @@
  * repository; `voidPassCase` pins the two enumeration holes a review found
  * (pass 3, F3/F4): an untracked tree INSIDE a repository must not pass in
  * void on an empty index, and a tracked dotfile must be excluded on both
- * paths. `symlinkCycleCase` pins the walk's visited-realpath guard (pass 4,
- * F3): a `docs/loop -> ..` cycle must terminate and add no document.
+ * paths. `symlinkCycleCase` pins cycle termination (pass 4, F3; mechanism
+ * updated pass 12, F4 — symlinked dirs are not descended since pass 11 F2):
+ * a `docs/loop -> ..` cycle must terminate and add no document.
  * `symlinkEscapeCase` pins the walk's root containment (pass 10, F3): a
  * symlinked directory whose realpath escapes the root adds no document —
  * the walk verifies the tree it was given, not the filesystem around it.
@@ -357,14 +358,14 @@ function voidPassCase() {
 voidPassCase();
 
 /**
- * The symlink-cycle pin (PR #595 review pass 4, F3). The walk follows symlinked
- * directories on purpose and guards the recursion with a visited set of
- * realpaths; without it a cycle re-entered the same directory until the kernel
- * refused the path (ELOOP) or the stack blew — the header promises the guard,
- * so the self-test must prove it. The pin copies the clean fixture, walks it
- * once as the baseline, then adds `docs/loop -> ..` (entering it re-reaches the
- * root, already visited) and walks again: the run must terminate with the SAME
- * output — the cycle adds no document and no error.
+ * The symlink-cycle pin (PR #595 review pass 4, F3). Pass 12, F4: the
+ * mechanism attribution is updated — since pass 11 F2 the walk does NOT
+ * descend into symlinked directories, so `docs/loop -> ..` is skipped and the
+ * cycle terminates by construction (the visited realpath set stays as
+ * defense-in-depth, check.mjs declares it). The pin copies the clean fixture,
+ * walks it once as the baseline, then adds `docs/loop -> ..` and walks again:
+ * the run must terminate with the SAME output — the cycle adds no document
+ * and no error.
  */
 function symlinkCycleCase() {
   const source = path.join(fixturesDir, "pass-clean");
@@ -390,7 +391,7 @@ function symlinkCycleCase() {
     const cycled = run(["--registry", registryPath, "--walk"]);
     if (cycled.status !== baseline.status) {
       problems.push(
-        `cycle run exited ${cycled.status} != baseline ${baseline.status} — the visited set must terminate the walk, not ELOOP or overflow`,
+        `cycle run exited ${cycled.status} != baseline ${baseline.status} — the walk must terminate the cycle (symlinked dirs are not descended), not ELOOP or overflow`,
       );
     }
     if (cycled.output !== baseline.output) {
@@ -405,9 +406,7 @@ function symlinkCycleCase() {
     failed += 1;
     console.error(`FAIL symlink-cycle pin: ${problems.join("; ")}`);
   } else {
-    console.log(
-      "ok   symlink-cycle pin (visited realpath set terminates the walk; cycle adds nothing)",
-    );
+    console.log("ok   symlink-cycle pin (symlinked dir not descended; cycle adds nothing)");
   }
 }
 
@@ -531,6 +530,10 @@ function symlinkAliasCase() {
     mkdirSync(path.join(repo, "docs", "zreal"), { recursive: true });
     cpSync(path.join(repo, "docs", "GUIDE.md"), path.join(repo, "docs", "zreal", "GUIDE.md"));
     symlinkSync("zreal", path.join(repo, "docs", "amirror"), "dir");
+    // Pass 12, F1: a `.md`-named symlink to a DIRECTORY inside the root —
+    // the index path listed it, passed containment, and readFileSync threw
+    // EISDIR (the walk skips it); both enumerations must exclude it now.
+    symlinkSync("zreal", path.join(repo, "docs", "linkmd.md"));
     if (git("init", "-q").status !== 0 || git("add", "-A").status !== 0) {
       problems.push("git init/add failed — the alias pin needs a real repository");
     } else {
@@ -548,6 +551,11 @@ function symlinkAliasCase() {
       }
       if (!walked.output.includes("zreal")) {
         problems.push("the walk lost the target's own path — the corpus must keep docs/zreal/");
+      }
+      if (indexed.output.includes("linkmd") || walked.output.includes("linkmd")) {
+        problems.push(
+          "a .md-named symlink to a directory entered the corpus — both enumerations must exclude it",
+        );
       }
     }
   } finally {

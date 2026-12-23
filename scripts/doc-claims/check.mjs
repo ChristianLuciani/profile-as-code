@@ -142,6 +142,10 @@
  * `scripts/agnostic-check/test.mjs` guards against) — the self-test therefore
  * passes `--walk` for the fixtures, and also runs trees WITHOUT it — one copy
  * outside any repository, one untracked copy INSIDE a repository — to exercise
+ * (pass 12, F3: historical premise — since pass 3 F3 an EMPTY index falls back
+ * to the walk, so the void-pass threat is gone; the `--walk` fixture runs now
+ * pin the walk path itself, and the untracked-inside-a-repository copy pins
+ * the fallback)
  * the fallback a review caught skipping the class filter (PR #595 F2) and the
  * void pass (pass 3, F3).
  */
@@ -583,17 +587,21 @@ export function corpus(root, walk) {
   // tree being verified. Unreadable paths stay in (readDocument's GateError
   // keeps the read fail-closed).
   let base = null;
-  const insideRoot = (rel) => {
+  const readableFile = (rel) => {
     try {
       if (base === null) base = realpathSync(root);
       const prefix = base.endsWith(path.sep) ? base : base + path.sep;
-      return realpathSync(path.join(root, rel)).startsWith(prefix);
+      const real = realpathSync(path.join(root, rel));
+      // Pass 12, F1: a `.md`-named symlink to a DIRECTORY inside the root
+      // passed containment but readFileSync throws EISDIR on the index path
+      // (the walk skips it, pass 11 F2) — both enumerations now exclude it.
+      return real.startsWith(prefix) && !statSync(real).isDirectory();
     } catch {
       return true;
     }
   };
   return files
-    .filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel) && insideRoot(rel))
+    .filter((rel) => isVisible(rel) && inScope(rel) && !isDatedRecord(rel) && readableFile(rel))
     .sort();
 }
 
