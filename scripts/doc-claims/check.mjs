@@ -249,7 +249,11 @@ const ENTRY_KEYS = {
 
 /** An `allow` form declares a bare version that is not a CLI claim. */
 const ALLOW_KEYS = new Set(["form", "reason", "trigger"]);
-const ALLOW_FORM = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+/** An `allow` form declares a bare version that is not a CLI claim. Pass 9,
+ *  F2: the suffix class mirrors CLAIM/BARE (pass 8, F2) — it may not end in
+ *  a dot, or the registry would validate a form no capture can ever match
+ *  (permanent W-REGISTRY-UNUSED plus the bare version keeps failing FORM). */
+const ALLOW_FORM = /^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?$/;
 
 function readJson(file, what) {
   let text;
@@ -538,11 +542,15 @@ function inspect({ rel, text, versions, cliVersion, canonical, allow, record, fi
   const lines = text.split("\n");
   const counts = { claims: 0, suppressed: 0, bare: 0 };
   for (const [index, line] of lines.entries()) {
-    let stripped = line;
+    // Pass 9, F1: strip ALL well-formed claims with ONE regex replace, not a
+    // per-match string replace — string replace cuts the FIRST occurrence,
+    // which can be a prefix of a malformed token earlier on the line
+    // (`@…@0.6.0.1` contains `@…@0.6.0`), so the finding accused the
+    // well-formed claim and absolved the malformed one.
+    const stripped = line.replace(CLAIM, " ");
     for (const match of line.matchAll(CLAIM)) {
       const [, name, version] = match;
       const packageName = `@profile-as-code/${name}`;
-      stripped = stripped.replace(match[0], " ");
       if (record) {
         counts.suppressed += 1;
         continue;
