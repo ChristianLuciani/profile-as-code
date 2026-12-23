@@ -136,8 +136,9 @@ describe("ONE source for the tier vocabulary (PR #601 review F2)", () => {
   const norm = (s: string) => s.replace(/\\/g, "");
   const alternationTokens = (src: string): string[] => {
     const m = /\((OFICIAL(?:\|[^|)]+)*)\)/.exec(norm(src));
-    if (m === null) throw new Error("no tier alternation found in source");
-    return m[1].split("|").sort();
+    const alternation = m?.[1];
+    if (alternation === undefined) throw new Error("no tier alternation found in source");
+    return alternation.split("|").sort();
   };
   const schemaPattern = (): string => {
     const schema = JSON.parse(readFileSync(join(repoRoot, "schema/profile.schema.json"), "utf8"));
@@ -155,7 +156,7 @@ describe("ONE source for the tier vocabulary (PR #601 review F2)", () => {
     const loadSrc = norm(readFileSync(join(repoRoot, "packages/core/src/load.ts"), "utf8"));
     const msg = /\((\[OFICIAL\](?:\/\[[A-Z?]+\])+)\)/.exec(loadSrc);
     expect(msg).not.toBeNull();
-    const listed = [...(msg?.[1] ?? "").matchAll(/\[([A-Z?]+)\]/g)].map((m) => m[1]).sort();
+    const listed = [...(msg?.[1] ?? "").matchAll(/\[([A-Z?]+)\]/g)].map((m) => m[1] ?? "").sort();
     expect(listed).toEqual(schema);
   });
 });
