@@ -41,6 +41,7 @@
  * this code scores the ratio again.
  */
 
+import { byteOrder } from "./byte-order.js";
 import { driftCheck } from "./drift.js";
 import { linksWithRole, sameAsUrls, structuredData } from "./structured-data.js";
 import type {
@@ -381,21 +382,24 @@ export function geoSection(label: string, detail: string, subset: GeoCheck[]): G
  * UNMET = applicable and `score < 1` (a partially met check is still a gap —
  * `sameAs` at 1/5 is one); an N/A code carries no weight, so it is excluded.
  * Ordered by weight descending, ties by score ascending (the larger gap
- * first) then code ascending — deterministic, no clock, no model. Exported
+ * first) then code ascending in byte order (D19 — the one home of text
+ * order) — deterministic, no clock, no model. Exported
  * so the ordering is pinned by a test.
  */
 export function projectNextGaps(checks: readonly GeoCheck[]): GeoGap[] {
   return checks
     .filter((check) => check.applicable !== false && check.score < 1)
-    .sort((a, b) => b.weight - a.weight || a.score - b.score || a.code.localeCompare(b.code))
+    .sort((a, b) => b.weight - a.weight || a.score - b.score || byteOrder(a.code, b.code))
     .slice(0, 3)
     .map((check) => ({ code: check.code, weight: check.weight, detail: check.detail }));
 }
 
 export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
   const identity = profile.identity;
-  // #577: wording branches on the flavor — strings only, never predicates or
-  // weights (score arithmetic is pinned by cite.test.ts and must not move).
+  // #577: the wording added here branches on the flavor — strings only, never
+  // predicates or weights; score branches that already read the flavor
+  // (structured-person below) are pre-existing and untouched (score arithmetic
+  // is pinned by cite.test.ts and must not move).
   const isBrand = profile.flavor === "brand";
   const conflicts = driftCheck(profile).filter((issue) => CONFLICT_CODES.has(issue.code));
 
@@ -528,20 +532,18 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       // every pre-v1.10 person score (a pinned contract: `cite.test` pins the GEO
       // score) — an additive field must never shrink a published number. It is still
       // NAMED in the detail below and measured by the readiness completeness ratio.
-      score:
-        profile.flavor === "brand"
-          ? (Number(Boolean(sd.fields.logo)) +
-              Number(Boolean(sd.fields.description)) +
-              Number(Boolean(sd.fields.foundingDate))) /
-            3
-          : (Number(Boolean(sd.fields.image)) +
-              Number(Boolean(sd.fields.address)) +
-              Number(Boolean(sd.fields.jobTitle))) /
-            3,
-      detail:
-        profile.flavor === "brand"
-          ? `logo: ${sd.fields.logo ? "yes" : "no"} · description(definition|mission): ${sd.fields.description ? "yes" : "no"} · foundingDate: ${sd.fields.foundingDate ? "yes" : "no"}`
-          : `photo: ${sd.fields.image ? "yes" : "no"} · location: ${sd.fields.address ? "yes" : "no"} · jobTitle: ${sd.fields.jobTitle ? "yes" : "no"} · description(optional): ${sd.fields.description ? "yes" : "no"}`,
+      score: isBrand
+        ? (Number(Boolean(sd.fields.logo)) +
+            Number(Boolean(sd.fields.description)) +
+            Number(Boolean(sd.fields.foundingDate))) /
+          3
+        : (Number(Boolean(sd.fields.image)) +
+            Number(Boolean(sd.fields.address)) +
+            Number(Boolean(sd.fields.jobTitle))) /
+          3,
+      detail: isBrand
+        ? `logo: ${sd.fields.logo ? "yes" : "no"} · description(definition|mission): ${sd.fields.description ? "yes" : "no"} · foundingDate: ${sd.fields.foundingDate ? "yes" : "no"}`
+        : `photo: ${sd.fields.image ? "yes" : "no"} · location: ${sd.fields.address ? "yes" : "no"} · jobTitle: ${sd.fields.jobTitle ? "yes" : "no"} · description(optional): ${sd.fields.description ? "yes" : "no"}`,
     },
     {
       code: "geo/semantic-anchors",

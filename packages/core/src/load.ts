@@ -74,8 +74,10 @@ function editDistance(a: string, b: string): number {
  * The ONE nearest enum value a refusal may name (#569) — deterministic,
  * offline, case-insensitive, and only when the typed value is genuinely close:
  * a case-insensitive PREFIX of the candidate (a truncated slug — `github` →
- * `github-org`) or within edit distance 2 of a value of at least 4 characters
- * (the typo zone — `linkedn` → `linkedin`). Short or unrelated values get NO
+ * `github-org`) or within edit distance 2 when the TYPED value itself has at
+ * least 4 characters (the typo zone — `linkedn` → `linkedin`; the guard sits
+ * on the typed value, so a shorter typing gets no distance-based suggestion
+ * even when a candidate is within distance 2). Short or unrelated values get NO
  * suggestion (`whatsapp` is distance 5 from its nearest slug; `fb` is
  * distance 2 from three unrelated ones). Ties break by enum order. Exported so
  * the gate is pinned by a test.
@@ -216,14 +218,24 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
   return withRemedy({ path, message: issue.message });
 }
 
-/** The profile violates the contract schema → FAIL (D12). Carries every violation. */
+/**
+ * The profile violates the contract schema → FAIL (D12). Carries every violation.
+ * Each message line renders `  <path>: <message> — <hint>` — the same shape the
+ * CLI prints for `issues[]` — so a consumer that shows both the message and the
+ * violations never displays two divergent texts for one refusal.
+ */
 export class SchemaValidationError extends LoadError {
   readonly issues: readonly SchemaIssue[];
 
   constructor(issues: readonly SchemaIssue[]) {
     super(
       `profile.schema.json validation failed (D12 fail-on-schema) — ${issues.length} violation(s):\n` +
-        issues.map((i) => `  ${i.path || "<root>"}: ${i.message}`).join("\n"),
+        issues
+          .map(
+            (i) =>
+              `  ${i.path || "<root>"}: ${i.message}${i.hint === undefined ? "" : ` — ${i.hint}`}`,
+          )
+          .join("\n"),
     );
     this.name = "SchemaValidationError";
     this.issues = issues;

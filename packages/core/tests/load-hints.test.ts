@@ -174,9 +174,15 @@ describe("the nearest-value gate is deterministic (#569)", () => {
     // neither a prefix nor within the typo zone, so it never wins the tie.
     expect(nearestEnumValue("github", values)).toBe("github-org");
     expect(nearestEnumValue("GitHub", values)).toBe("github-org");
-    // typo zone: distance ≤ 2 on a value of at least 4 characters
+    // typo zone: distance ≤ 2 when the TYPED value has at least 4 characters
     expect(nearestEnumValue("linkedn", values)).toBe("linkedin");
     expect(nearestEnumValue("twitr", values)).toBe("twitch");
+    // the ≥4 guard sits on the typed value, not the candidate: a 3-character
+    // typing gets no distance-based suggestion even when a 4-character
+    // candidate is within distance 2 (cot → cats, d=2) — but the prefix rule
+    // carries no length guard (git → github)
+    expect(nearestEnumValue("cot", ["cats"])).toBeNull();
+    expect(nearestEnumValue("git", ["github"])).toBe("github");
     // not close / too short / empty: no suggestion
     expect(nearestEnumValue("whatsapp", values)).toBeNull();
     expect(nearestEnumValue("fb", values)).toBeNull();
@@ -185,6 +191,21 @@ describe("the nearest-value gate is deterministic (#569)", () => {
 });
 
 describe("pass-through and load() integration (#569)", () => {
+  it("assembles SchemaValidationError.message with the same rendered line the CLI prints", () => {
+    let caught: SchemaValidationError | undefined;
+    try {
+      validateProfile({ identity: { name: "X", links: [{ url: "mailto:x@example.com" }] } });
+    } catch (error) {
+      if (error instanceof SchemaValidationError) caught = error;
+    }
+    expect(caught).toBeDefined();
+    const issue = caught!.issues[0]!;
+    expect(issue.hint).toBe("use identity.email (a contact address is a field, not a link)");
+    // one refusal, one text: the message line is `  <path>: <message> — <hint>`,
+    // byte-identical to the line the CLI renders for issues[]
+    expect(caught!.message).toContain(`  ${issue.path}: ${issue.message} — ${issue.hint}`);
+  });
+
   it("leaves unrecognized_keys untouched (the #434 hint predicate keeps working)", () => {
     const issues = violationsOf({ identity: { name: "X" }, typoRoot: 1 });
     expect(issues[0]?.message.startsWith("Unrecognized key")).toBe(true);
