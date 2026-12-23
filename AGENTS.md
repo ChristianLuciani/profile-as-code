@@ -110,8 +110,11 @@ per-user private repo (`profile-data`), scaffolded from the template
     tracker. The enforcement's exact semantics are part of this rule and live in
     the gate's header (`scripts/state-claims/check.mjs`): fenced code blocks are
     examples, not claims; a `>` paragraph cites its own lines; a citation may wrap
-    across a line pair; a table header row is not a claim; the enforced vocabulary
-    is the corpus's Spanish status prose plus the ✅/⚠️/🚧 emoji (❌ is declared
+    across a line pair (outside a `>` paragraph — inside one the `>` markers stay
+    attached to both lines and the wrapped token breaks, so the citation does not
+    clear); a table header row is not a claim; the enforced vocabulary
+    is the corpus's Spanish status prose plus the ✅/⚠️/🚧 emoji plus the
+    command-reading form (`npm view … →`) (❌ is declared
     absent pending the comparison-table decision) — English status words are not
     enforced, and widening the vocabulary is a decision, not a default. The gate
     is `node scripts/state-claims/check.mjs --check` (CI); `--report` prints what

@@ -25,7 +25,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *   3. provenance on the line: the claim names where a reader can check it —
  *      an issue/PR reference, a path the commit carries (a tracked file, or a
  *      directory holding tracked files — checked against the tracked set,
- *      pass 3 F1), or the command that produced the reading.
+ *      pass 3 F1), or a command on the line. Declared limit (pass 6, F7):
+ *      provenance is LINE-scoped, not claim-scoped — a backticked command
+ *      with arguments anywhere on the line clears that line's claims, so the
+ *      command is not proven to have produced the reading; the lexical gate
+ *      cannot verify more than that.
  *
  * Modes (the staging #534 declares, because a gate born red pushes people to
  * delete the figure instead of fixing it):
@@ -138,7 +142,8 @@ const GEN_CLOSE = /^\s*<!--\s*\/gen\s*-->\s*$/;
 const PROVENANCE = [
   /\[[^\]]*\]\([^)]*#\d+\)/, // a Markdown link to an issue/PR
   /(^|[\s([*_`>])#\d+\b/, // an issue/PR reference, with or without markup around it
-  // The command that produced the reading (`pasco` included — pass 2 F3).
+  // A command on the line (`pasco` included — pass 2 F3); line-scoped, not
+  // claim-scoped — declared limit, see the header (pass 6, F7).
   // Pass 5, F2: at least one argument character after the name — a bare
   // command word (`ls`) produces no reading and clears nothing.
   /`(grep|ls|gh|npm|node|pnpm|curl|git|python3?|jq|pasco)\b\s+\S[^`]*`/i,
@@ -230,6 +235,17 @@ function fenceClose(line, fence) {
   return match !== null && match[1][0] === fence.char && match[1].length >= fence.len;
 }
 
+/** Leading-space count of a line (pass 6, F2 — tabs are not indentation in
+ *  this declared subset). */
+function indentOf(line) {
+  return line.length - line.replace(/^ +/, "").length;
+}
+
+/** A list-item marker line (pass 6, F2): `-`/`*`/`+` or `1.`/`1)` plus the
+ *  following spaces; the match length IS the item's content column in this
+ *  declared subset (CommonMark allows 1–4 spaces after the marker). */
+const LIST_MARKER = /^(\s*)(?:[-*+]|[0-9]{1,9}[.)])(\s+)/;
+
 /** A GFM table delimiter row — ONE home (pass 4, F9): the table pre-pass and
  *  the header-row skip share this literal, so a future edit cannot diverge
  *  them silently. */
@@ -271,6 +287,19 @@ export function scanSurface(file, source, tracked) {
   let fence = null;
   let fenceOpenAt = null;
   let fenceInQuote = false;
+  let fenceListCol = null; // pass 6, F2: content column of the list item holding the open fence
+  // Pass 6, F2: the open list items' content columns, outermost first. Only
+  // structure lines reach the stack — fence content is literal and the
+  // tracking above continues past it, so an example that looks like a marker
+  // ("- not a list") cannot corrupt it.
+  const listStack = [];
+  const updateListStack = (line) => {
+    if (line.trim() === "") return; // a blank line continues its container
+    const indent = indentOf(line);
+    while (listStack.length > 0 && listStack[listStack.length - 1] > indent) listStack.pop();
+    const marker = line.match(LIST_MARKER);
+    if (marker !== null) listStack.push(marker[0].length);
+  };
   let genOpenAt = null;
   let inGen = false;
 
@@ -309,28 +338,70 @@ export function scanSurface(file, source, tracked) {
     }
     inGen = genOpenAt !== null;
 
-    // Pass 4, F5: fence tracking sees blockquote containers — a fence opened
-    // inside a quote ends when the quote ends (CommonMark: the fence cannot
-    // continue outside its container), so prose after the quote is scanned,
-    // not swallowed. (quoteStripped / inQuote computed at the top of the loop.)
+    // Pass 4, F5 + pass 6, F1/F2: fence tracking sees its CONTAINERS — a
+    // fence closes only as its own container sees the line, and it ends when
+    // its container ends (CommonMark: a fence cannot continue outside the
+    // block that holds it).
+    //   - a `>` line is literal content of a TOP-LEVEL fence (a blockquote
+    //     cannot close it), so close detection runs on the raw line for a
+    //     top-level fence and on the quote-stripped line for a quoted one
+    //     (pass 6, F1: the old code stripped the marker unconditionally,
+    //     closed a top-level fence early, and the real close then opened a
+    //     phantom fence that swallowed every later claim silently);
+    //   - a quoted fence ends when the quote ends (pass 4, F5);
+    //   - a fence opened inside a LIST ITEM ends when the item ends: a
+    //     non-blank line below the item's content column exits the container
+    //     (pass 6, F2: the old code kept the fence open over the prose that
+    //     follows the item — claims swallowed silently plus a phantom
+    //     `unclosed` at EOF that E-GATEs a legal document).
+    // Declared residual (pass 6, F2 corollary): the opening rule keeps its
+    // ABSOLUTE 0–3-space indent, so a fence indented ≥4 inside a list item
+    // (legal per CommonMark, relative to the item) never opens here and its
+    // example content is scanned as prose — measured at `cada4a1`: zero such
+    // lines in the corpus (all 36 indented fence lines sit at indent 2–3).
+    // List markers whose content is itself a fence (`- ```sh`) are not
+    // opened either — same declared subset. Both are tracked in the
+    // structural issue the body declares (Escalated: class:1).
     if (fence === null) {
+      updateListStack(raw);
       const opened = fenceOpen(quoteStripped);
       if (opened !== null) {
         fence = opened;
         fenceOpenAt = i + 1;
         fenceInQuote = inQuote;
+        // the innermost open item whose content column the opening line
+        // reaches — null for a top-level fence (pass 6, F2)
+        const openedIndent = indentOf(quoteStripped);
+        fenceListCol = null;
+        for (const col of listStack) if (col <= openedIndent) fenceListCol = col;
         continue;
       }
     } else if (fenceInQuote && !inQuote) {
       fence = null;
       fenceOpenAt = null;
       fenceInQuote = false;
+      fenceListCol = null;
+      updateListStack(raw);
       // fall through: this line is prose again and is processed below
+    } else if (
+      fenceListCol !== null &&
+      raw.trim() !== "" &&
+      indentOf(quoteStripped) < fenceListCol
+    ) {
+      // list-container exit (pass 6, F2): the item — and the fence with it —
+      // ends here; this line is prose again and is processed below
+      fence = null;
+      fenceOpenAt = null;
+      fenceInQuote = false;
+      fenceListCol = null;
+      updateListStack(raw);
     } else {
-      if (fenceClose(quoteStripped, fence)) {
+      const seen = fenceInQuote ? quoteStripped : raw; // pass 6, F1
+      if (fenceClose(seen, fence)) {
         fence = null;
         fenceOpenAt = null;
         fenceInQuote = false;
+        fenceListCol = null;
       }
       continue;
     }
@@ -442,6 +513,14 @@ export function loadAllowlist(root) {
   const entries = parsed.entries;
   if (!Array.isArray(entries)) throw new GateError(`${ALLOWLIST_REL}: "entries" must be an array`);
   for (const entry of entries) {
+    // Pass 6, F3: a null (or non-object) entry INSIDE "entries" is the same
+    // defect class as the null allowlist (pass 1, F6) — refuse it as an
+    // E-GATE before any property access, never as a raw TypeError.
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new GateError(
+        `${ALLOWLIST_REL}: every entry must be an object with path/reason/removalTrigger`,
+      );
+    }
     if (typeof entry.path !== "string" || entry.path === "") {
       throw new GateError(`${ALLOWLIST_REL}: every entry needs a "path"`);
     }

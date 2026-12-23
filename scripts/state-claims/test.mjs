@@ -670,6 +670,66 @@ check("the wrap join does not cross a fence boundary (pass 5, F4)", () => {
   );
 });
 
+check("a quote line cannot close a top-level fence (pass 6, F1)", () => {
+  // Ground truth verified against marked 18.4.1: lines 2-3 render as fence
+  // content, line 5 as a prose paragraph. The old code stripped the `>`
+  // marker unconditionally, closed the top-level fence at line 2, scanned
+  // the example as prose (finding on line 3) and opened a phantom fence at
+  // the real close (line 4) that swallowed line 5 plus a phantom unclosed.
+  const source = [
+    "```md",
+    "> ```",
+    "ejemplo cerrado dentro del fence",
+    "```",
+    "El milestone está cerrado.",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "only the prose claim is seen");
+  equal(findings[0].line, 5, "the claim after the real close");
+  equal(unclosed.length, 0, "no phantom unclosed");
+});
+
+check("a fence inside a list item ends with the item (pass 6, F2)", () => {
+  // Ground truth verified against marked 18.4.1: line 4 renders as a new
+  // <li> with prose. The old code kept the fence open over it — the claim
+  // was swallowed silently and a phantom unclosed was reported at EOF.
+  const source = ["- paso:", "  ```sh", "  echo ejemplo", "- el milestone está cerrado."].join(
+    "\n",
+  );
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the claim after the item is seen");
+  equal(findings[0].line, 4, "the next item's prose");
+  equal(unclosed.length, 0, "no phantom unclosed");
+  // control: a properly closed indented fence still hides its example
+  const closed = ["- paso:", "  ```sh", "  echo cerrado", "  ```", "prosa pendiente"].join("\n");
+  const result = scan("docs/ROADMAP.md", closed);
+  equal(result.findings.length, 1, "only the prose after the fence");
+  equal(result.findings[0].line, 5, "the prose line");
+  equal(result.unclosed.length, 0, "closed fence leaves no unclosed");
+});
+
+check("a null entry inside the allowlist is a GateError (pass 6, F3)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-nullentry-"));
+  try {
+    mkdirSync(path.join(dir, "scripts", "state-claims"), { recursive: true });
+    writeFileSync(
+      path.join(dir, "scripts", "state-claims", "allowlist.json"),
+      JSON.stringify({ entries: [null] }),
+      "utf8",
+    );
+    let threw = null;
+    try {
+      loadAllowlist(dir);
+    } catch (error) {
+      threw = error;
+    }
+    assert(threw instanceof GateError, "null entry is a GateError, not a TypeError");
+    assert(!String(threw).includes("TypeError"), "no raw TypeError escapes");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);
