@@ -27,7 +27,10 @@
  *   - `CHANGELOG.md` is out of scope by class (AGENTS rule 8), so its history
  *     passes untouched (`pass-dated-record-class`);
  *   - a claim naming a package no manifest declares fails closed
- *     (`fail-unknown-package`);
+ *     (`fail-unknown-package`), and so does one whose package name falls
+ *     outside the old `[a-z0-9-]` class — npm allows `.`/`_`/`~`, and the
+ *     widened class leaves no canonical-shaped token that matches neither
+ *     CLAIM nor MALFORMED (`fail-unknown-package-name-class`, pass 10 F1);
  *   - a registry entry without a removal trigger is refused, and so is one that
  *     names a path outside the corpus — a record entry there would verify
  *     nothing (`fail-registry-invalid`, `fail-registry-record-out-of-scope`);
@@ -67,6 +70,9 @@
  * void on an empty index, and a tracked dotfile must be excluded on both
  * paths. `symlinkCycleCase` pins the walk's visited-realpath guard (pass 4,
  * F3): a `docs/loop -> ..` cycle must terminate and add no document.
+ * `symlinkEscapeCase` pins the walk's root containment (pass 10, F3): a
+ * symlinked directory whose realpath escapes the root adds no document —
+ * the walk verifies the tree it was given, not the filesystem around it.
  * `driftGuardCase` pins the corpus agreement with `scripts/link-check`
  * (pass 4, F1): it imports link-check's exported `listMarkdown` and asserts
  * both gates enumerate the same corpus — minus the dated classes — on this
@@ -405,6 +411,57 @@ function symlinkCycleCase() {
 }
 
 symlinkCycleCase();
+
+/**
+ * Pass 10, F3: the walk must not follow a symlink whose realpath escapes the
+ * root — a committed `docs/x -> /fuera` would otherwise read documents
+ * outside the repo under a lexically in-scope path. The pin copies the
+ * pass-clean tree, points a symlinked directory at an OUTSIDE directory
+ * carrying a claim that would fail if read, and asserts the run is
+ * byte-identical to the symlink-free baseline.
+ */
+function symlinkEscapeCase() {
+  const source = path.join(fixturesDir, "pass-clean");
+  const copy = mkdtempSync(path.join(tmpdir(), "doc-claims-escape-"));
+  const outside = mkdtempSync(path.join(tmpdir(), "doc-claims-outside-"));
+  const run = (args) => {
+    const result = spawnSync(process.execPath, [checkPath, "--root", copy, ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), copy, { recursive: true });
+    const registryPath = path.join(copy, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    const baseline = run(["--registry", registryPath, "--walk"]);
+    if (baseline.status !== 0) {
+      problems.push(`escape-free baseline exited ${baseline.status}, expected 0`);
+    }
+    writeFileSync(path.join(outside, "evil.md"), "instalá `@profile-as-code/cli@9.9.9`\n");
+    symlinkSync(outside, path.join(copy, "docs", "escape"), "dir");
+    const escaped = run(["--registry", registryPath, "--walk"]);
+    if (escaped.status !== baseline.status || escaped.output !== baseline.output) {
+      problems.push(
+        `out-of-root symlink changed the verdict (status ${escaped.status} vs baseline ${baseline.status}) — the walk must not read outside the root:\n${escaped.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
+      );
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL symlink-escape pin: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   symlink-escape pin (out-of-root symlink adds no document)");
+  }
+}
+
+symlinkEscapeCase();
 
 /**
  * The drift guard (PR #595 review pass 4, F1). This gate's corpus mirrors

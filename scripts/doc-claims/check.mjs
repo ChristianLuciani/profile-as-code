@@ -92,10 +92,13 @@
  * fence and its comment is exactly where the claim went stale (#594), so a rule
  * that skipped fences would have missed the defect it was written for.
  *
- * Out of scope BY CLASS (AGENTS rule 8, exactly the two classes AGENTS.md
- * rule 9 names): `CHANGELOG.md` and `docs/research/` are dated records —
- * history is not rewritten, so a version there is evidence, not a live
- * pointer. `docs/build/` is NOT a class: the repo's contract assigns the dated
+ * Out of scope BY CLASS: `CHANGELOG.md` and `docs/research/` are dated
+ * records — history is not rewritten, so a version there is evidence, not a
+ * live pointer. Homes cited, not re-declared (pass 10, F4): the class LIST
+ * lives in ONE home, the `DATED_RECORD` const below (pinned by the
+ * self-test's dated-class pin); AGENTS.md rules 8/9 are the home of the
+ * DOCTRINE — why dated records are out of scope — cited here, not
+ * re-declared. `docs/build/` is NOT a class: the repo's contract assigns the dated
  * build-session records to the per-FILE instrument (docs/ci-cd.md §CI, "one
  * FILE at a time so a new file cannot inherit an old exemption"), which inside
  * the corpus is a `registry.json` `records` entry — see below. Inside the
@@ -187,16 +190,17 @@ const SCOPE = [
   /^packages\/renderers\/[^/]+\/README\.md$/,
 ];
 
-/** The dated-record classes, out of scope by class — the declaration lives in
- *  ONE home, the header above (which classes the contract names, and why
- *  `docs/build/` is per-FILE, never by class); this const only lists the
- *  patterns (PR #595 review pass 4, F4). */
+/** The dated-record classes, out of scope by class. The LIST lives in ONE
+ *  home — this const, pinned by the self-test's dated-class pin; the header
+ *  prose, docs/ci-cd.md and ci.yml cite it. AGENTS.md rules 8/9 are the home
+ *  of the DOCTRINE (why dated records are out of scope), not of the list;
+ *  `docs/build/` is per-FILE, never by class (PR #595 review pass 4, F4;
+ *  pass 10, F4). */
 export const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 
 /** Directories never descended into: VCS, installs, build output, worktrees. */
 const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "coverage", ".turbo"]);
 
-/** A canonical claim: the one form the gate can resolve to a manifest. */
 /** A canonical claim: the one form the gate can resolve to a manifest. The
  *  right boundary mirrors BARE's (pass 7, F2): `(?![\w-])(?!\.\d)` — the gate
  *  verifies only a version it reads WHOLE, never a prefix, so a dotted quad
@@ -208,17 +212,22 @@ const SKIP_DIRS = new Set([".git", ".worktrees", "node_modules", "dist", "covera
  *  the bare version; without it the v-form was invisible corpus-wide. Pass 8,
  *  F2: the prerelease/build suffix may not END in a dot — the old class
  *  swallowed a sentence-final period (`0.6.0-beta.` captured with the dot
- *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. */
+ *  and compared wrong); the suffix now ends alphanumeric-or-hyphen. Pass 10,
+ *  F1: the package-name class mirrors npm's grammar (`[a-z0-9._~-]+` — dots,
+ *  underscores and tildes are valid in names); the narrower `[a-z0-9-]+` let
+ *  a canonical-shaped token whose name fell outside it match NEITHER CLAIM
+ *  nor MALFORMED — silent corpus-wide, against the fail-closed promise. */
 const CLAIM =
-  /@profile-as-code\/([a-z0-9-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
+  /@profile-as-code\/([a-z0-9._~-]+)@v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]*[0-9A-Za-z-])?)(?![\w-])(?!\.\d)/g;
 
 /** A canonical-shaped token that starts like a dotted version but is not a
  *  well-formed claim (pass 7, F2; pass 8, F1 anchor): optional `v`, digits,
  *  then a DOT — so dist-tags stay out of scope twice over (`@latest` has no
  *  digit; `@2fa` has no dot after the digits) while `v0.5.0.1`, `0.6` and
  *  `0.6.0beta` are all caught. Runs on the line AFTER well-formed claims
- *  were stripped, so it sees only what CLAIM could not read whole. */
-const MALFORMED = /@profile-as-code\/[a-z0-9-]+@v?\d+\.[^\s`]*/g;
+ *  were stripped, so it sees only what CLAIM could not read whole. Its name
+ *  class mirrors CLAIM's (pass 10, F1). */
+const MALFORMED = /@profile-as-code\/[a-z0-9._~-]+@v?\d+\.[^\s`]*/g;
 
 /**
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
@@ -247,7 +256,8 @@ const ENTRY_KEYS = {
   records: new Set(["path", "reason", "trigger"]),
 };
 
-/** An `allow` form declares a bare version that is not a CLI claim. */
+/** Keys an `allow` registry entry may carry; the form itself is validated by
+ *  ALLOW_FORM below. */
 const ALLOW_KEYS = new Set(["form", "reason", "trigger"]);
 /** An `allow` form declares a bare version that is not a CLI claim. Pass 9,
  *  F2: the suffix class mirrors CLAIM/BARE (pass 8, F2) — it may not end in
@@ -454,7 +464,11 @@ function trackedMarkdown(root) {
  * Every Markdown file under `root`, sorted: the walk for a tree outside version control.
  * Directories are entered by REALPATH once (PR #595 review F4): the walk follows
  * symlinked directories on purpose, and without the visited set a symlink cycle
- * recursed without bound until the stack blew.
+ * recursed without bound until the stack blew. Pass 10, F3: a symlink whose
+ * realpath ESCAPES the root is not followed — it is not part of the tree being
+ * verified, and following it would read documents outside the repo under a
+ * lexically in-scope path. Contained symlinks (the cycle fixture
+ * `docs/loop -> ..`) still work.
  */
 function walkMarkdown(dir, root, acc = [], visited = new Set()) {
   let real;
@@ -475,6 +489,23 @@ function walkMarkdown(dir, root, acc = [], visited = new Set()) {
   for (const entry of entries) {
     if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      let target = null;
+      try {
+        target = realpathSync(full);
+      } catch {
+        target = null; // broken link: the existing handling below applies
+      }
+      if (target !== null) {
+        let base;
+        try {
+          base = realpathSync(root);
+        } catch {
+          base = path.resolve(root);
+        }
+        if (target !== base && !target.startsWith(base + path.sep)) continue;
+      }
+    }
     let isDir = entry.isDirectory();
     if (!isDir && entry.isSymbolicLink()) {
       try {
