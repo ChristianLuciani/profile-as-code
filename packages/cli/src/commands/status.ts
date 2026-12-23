@@ -59,6 +59,8 @@ import { isJsonMode, line, report, section } from "../output.js";
 import {
   type ArtifactReason,
   createArtifactResolver,
+  type NarrativeCoverage,
+  narrativeCoverage,
   type PublicationTruth,
   publicationCoverageLine,
   publicationCoverageOrNone,
@@ -657,7 +659,17 @@ export async function runStatus(args: StatusArgs): Promise<number> {
 
   const filtered = filterReport(reportData, args.platformArg);
 
-  const data = reportDataOf(filtered, args, publication);
+  // #583: the narrative axis per targeted surface — derived on every run from
+  // the UNFILTERED ledger (a --platform filter scopes the printed list, never
+  // the derivation), stored nowhere.
+  const narrative: NarrativeCoverage[] = narrativeCoverage(profile, reportData).filter(
+    (entry) => args.platformArg === undefined || entry.surface === args.platformArg,
+  );
+
+  const data = {
+    ...reportDataOf(filtered, args, publication),
+    ...(narrative.length > 0 ? { narrative } : {}),
+  };
   if (isJsonMode()) return report("status", true, EXIT.OK, { data });
 
   const s = summaryOf(filtered);
@@ -706,6 +718,14 @@ export async function runStatus(args: StatusArgs): Promise<number> {
       }
     }
     line(`  coverage: ${publicationCoverageLine(publication)}`);
+  }
+  // #583: the narrative axis per targeted surface — a claimed handle whose
+  // platform has no text reads as the gap it is, never as a green report.
+  if (narrative.length > 0) {
+    section("narrative — text per targeted surface (derived, never stored)");
+    for (const entry of narrative) {
+      line(`  ${entry.surface}: ${entry.state}`);
+    }
   }
   line(
     "  → pasco status --mark <ledgerKey> <platform> confirms a paste; --verify [platform] runs the opt-in C1 live check; --write-checklist regenerates CHECKLIST.md",

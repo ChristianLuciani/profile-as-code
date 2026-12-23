@@ -57,12 +57,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { projectArtifact } from "@profile-as-code/artifact";
 import type { Lang, LoadedProfile, Platform } from "@profile-as-code/core";
-import { factsDir, PLATFORMS } from "@profile-as-code/core";
+import { factsDir } from "@profile-as-code/core";
 import {
   artifactPath,
   candidateLangs,
   createArtifactResolver,
   factIdentity,
+  targetedSurfaces,
 } from "./publication.js";
 import { type CatalogState, catalogState, declaredSurfaces } from "./skill-checks.js";
 import { defaultsLang, type Pascorc } from "./workspace.js";
@@ -126,33 +127,6 @@ export interface FactPresentReport {
    *  the fix is adding a bio row, a renderer, or declaring the surface elsewhere. */
   notBuildable: string[];
   findings: FactPresentFinding[];
-}
-
-/**
- * The surfaces the profile TARGETS: the platform rows the user curates a surface
- * for. This is CURATION, not buildability: `pasco build` normally writes an
- * artifact for these, but a curated row can exist for a platform the build cannot
- * produce a body for (a handle without a bio, `github-org` on a person, a
- * whitespace-only bio). The rule distinguishes the two outcomes in the report:
- * `notRun` (declared, not compared) and its `notBuildable` subset, which says the
- * build can never satisfy the advice. Keeping curation and buildability separate
- * is what lets `declared` stay the catalog's meaning (SPEC §7.1) while the
- * `notBuildable` reason is honest (#483/#490).
- *
- * `newsletter` is a curated body of its own: a Substack sheet exists with a
- * publication and no bio row (#483), so its platform is targeted too.
- */
-export function targetedSurfaces(profile: LoadedProfile): string[] {
-  const surfaces = new Set<string>();
-  for (const bio of profile.bios ?? []) surfaces.add(bio.platform);
-  for (const headline of profile.headlines ?? []) surfaces.add(headline.platform);
-  for (const key of Object.keys(profile.active ?? {})) surfaces.add(key);
-  for (const key of Object.keys(profile.keywords?.seo ?? {})) surfaces.add(key);
-  for (const handle of profile.socialHandles ?? []) surfaces.add(handle.platform);
-  if (profile.newsletter !== undefined) surfaces.add(profile.newsletter.platform);
-  return [...surfaces]
-    .filter((surface) => (PLATFORMS as readonly string[]).includes(surface))
-    .sort();
 }
 
 /**

@@ -101,6 +101,8 @@ describe("brand scaffold fields (#567)", () => {
       "audiences.yaml",
       "positioning.yaml",
       "faq.yaml",
+      "bios.yaml",
+      "headlines.yaml",
       "flavor.yaml",
     ]) {
       const body = fact(ws, name);

@@ -133,6 +133,68 @@ export function publishedSurfaces(workspace: string): string[] {
   return out;
 }
 
+/**
+ * The surfaces the profile TARGETS: the platform rows the user curates a surface
+ * for (bios · headlines · active · keywords.seo · socialHandles · newsletter).
+ * This is CURATION, not buildability: a curated row can exist for a platform the
+ * build cannot produce a body for. ONE home — `fact-present`, `build`'s zero-text
+ * line and the narrative axis all read this same set.
+ */
+export function targetedSurfaces(profile: LoadedProfile): string[] {
+  const surfaces = new Set<string>();
+  for (const bio of profile.bios ?? []) surfaces.add(bio.platform);
+  for (const headline of profile.headlines ?? []) surfaces.add(headline.platform);
+  for (const key of Object.keys(profile.active ?? {})) surfaces.add(key);
+  for (const key of Object.keys(profile.keywords?.seo ?? {})) surfaces.add(key);
+  for (const handle of profile.socialHandles ?? []) surfaces.add(handle.platform);
+  if (profile.newsletter !== undefined) surfaces.add(profile.newsletter.platform);
+  return [...surfaces]
+    .filter((surface) => (PLATFORMS as readonly string[]).includes(surface))
+    .sort();
+}
+
+/** #583: the narrative axis per surface — does a TEXT exist to paste?
+ *  `no-text` (no bios[]/headlines[] row for the platform) · `text` (rows
+ *  declared, no ledger record on the surface) · `published` (rows + a ledger
+ *  record). Derived on every run, stored nowhere. */
+export type NarrativeTruth = "no-text" | "text" | "published";
+
+export interface NarrativeCoverage {
+  surface: string;
+  state: NarrativeTruth;
+}
+
+/** True when the profile declares at least one bio or headline row for the
+ *  platform — the text a manual-paste channel consumes. */
+function hasNarrativeText(profile: LoadedProfile, surface: string): boolean {
+  return (
+    (profile.bios ?? []).some((bio) => bio.platform === surface) ||
+    (profile.headlines ?? []).some((headline) => headline.platform === surface)
+  );
+}
+
+/**
+ * #583: the narrative axis for every surface the workspace TARGETS — the paste
+ *  channels a claimed handle opens. A surface with no text is reported as the
+ *  gap it is, never folded into a green report: the dogfood's end state (green
+ *  pipeline, zero texts) reads as `no-text` here, not as success.
+ */
+export function narrativeCoverage(
+  profile: LoadedProfile,
+  reportData: LedgerReport,
+): NarrativeCoverage[] {
+  const ledger = ledgerSurfaces(reportData);
+  return targetedSurfaces(profile).map((surface) => {
+    const sync = ledger[surface]?.state ?? "never";
+    const state: NarrativeTruth = !hasNarrativeText(profile, surface)
+      ? "no-text"
+      : sync === "never"
+        ? "text"
+        : "published";
+    return { surface, state };
+  });
+}
+
 /** The artifact renderer, memoized: `build` collects the media bundle once and
  *  this must too, or a multi-surface report re-hashes every asset per surface. */
 export interface ArtifactResolver {

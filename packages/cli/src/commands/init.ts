@@ -144,6 +144,23 @@ const BRAND_FAQ_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ faq
 #     en: …
 `;
 
+const BRAND_BIOS_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ bios
+# Edit this file: uncomment and adapt. One row per platform+lang+length — the
+# text a manual-paste channel receives (Facebook, Instagram, LinkedIn…).
+# length: short | medium | long.
+# - platform: linkedin-page
+#   lang: en
+#   length: short
+#   text: …
+`;
+
+const BRAND_HEADLINES_TEMPLATE = `# ${WORKSPACE_NAME} brand workspace — facts/ headlines
+# Edit this file: uncomment and adapt. One row per platform+lang.
+# - platform: facebook
+#   lang: en
+#   text: …
+`;
+
 /**
  * #570: the AGENTS.md every scaffold writes — the file an agent harness opens
  * by convention. Pointer-level, not a second SPEC: no decision numbers, no
@@ -414,6 +431,8 @@ const BRAND_FILES: Record<string, string> = {
   "audiences.yaml": BRAND_AUDIENCES_TEMPLATE,
   "positioning.yaml": BRAND_POSITIONING_TEMPLATE,
   "faq.yaml": BRAND_FAQ_TEMPLATE,
+  "bios.yaml": BRAND_BIOS_TEMPLATE,
+  "headlines.yaml": BRAND_HEADLINES_TEMPLATE,
   "flavor.yaml": FLAVOR_BRAND_TEMPLATE,
 };
 

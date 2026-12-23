@@ -54,11 +54,12 @@ import { DEFAULT_CHECKS } from "../default-checks.js";
 import { EXIT } from "../exit.js";
 import { factPresentFindings } from "../fact-present.js";
 import { limitFindings } from "../limits.js";
+import { narrativeCoverageFindings } from "../narrative.js";
 import { isJsonMode, line, report, section } from "../output.js";
 import type { Pascorc } from "../workspace.js";
 
 export const CHECK_OWNER =
-  "M6: handle-matrix rules (brand, offline) executed; M7 (D17/§18.8): registry checks (credential-expiry, verify-url-document-host, no-private-in-public-output) executed; M8 (§18.6): media-transport rules executed; limits: max-chars/min-chars over existing rows executed (offline); fact-present (#283): the built surface's fact tokens vs the SSOT render executed (offline); text/same-across-platforms (#462, SPEC §21.8): the advisory narrative rule executed (warn-only); link icons (#511): icon coverage of identity.links against the platform registry executed (warn-only); remaining catalog ships with M3/M4 (SPEC §7)";
+  "M6: handle-matrix rules (brand, offline) executed; M7 (D17/§18.8): registry checks (credential-expiry, verify-url-document-host, no-private-in-public-output) executed; M8 (§18.6): media-transport rules executed; limits: max-chars/min-chars over existing rows executed (offline); fact-present (#283): the built surface's fact tokens vs the SSOT render executed (offline); text/same-across-platforms (#462, SPEC §21.8): the advisory narrative rule executed (warn-only); link icons (#511): icon coverage of identity.links against the platform registry executed (warn-only); narrative coverage (#583): claimed handles whose platform has no bio/headline executed (advisory, warn-only); remaining catalog ships with M3/M4 (SPEC §7)";
 
 /** Handle drift codes the offline handle-matrix execution reports. */
 const HANDLE_CODES = new Set([
@@ -95,6 +96,9 @@ export interface CheckReport {
     sameText: boolean;
     /** #511: the icon-coverage rule — always executed, WARN-only. */
     linkIcons: boolean;
+    /** #583: narrative coverage — claimed handles whose platform has no text.
+     *  Always executed, advisory WARN-only. */
+    narrativeCoverage: boolean;
   };
   checks: LoadedProfile["checks"];
   handleMatrix: {
@@ -113,6 +117,8 @@ export interface CheckReport {
   sameText: ReturnType<typeof sameTextAcrossPlatforms>;
   /** #511 — WARN-only: a link platform with no icon metadata draws no badge. */
   linkIcons: ReturnType<typeof linkIconFindings>;
+  /** #583 — advisory WARN-only: a claimed handle whose platform has no text. */
+  narrativeCoverage: ReturnType<typeof narrativeCoverageFindings>;
   ownedBy: string;
   /** `false` when a §18.5 leak error must fail the command. */
   ok: boolean;
@@ -175,6 +181,12 @@ export function buildCheckReport(args: {
   // names the platforms a declared link references without one. WARN because
   // the link still renders; the badge is what is missing.
   const linkIcons = linkIconFindings(profile);
+  // #583: narrative coverage — a claimed handle whose platform has no bio or
+  // headline is a handle you can log into but cannot fill. Advisory, WARN-only;
+  // scoped to the addressed platform when one is given, like every section here.
+  const narrativeCoverage = narrativeCoverageFindings(profile).filter(
+    (finding) => platform === undefined || finding.path === `socialHandles:${platform}`,
+  );
 
   return {
     workspace,
@@ -191,6 +203,7 @@ export function buildCheckReport(args: {
       factPresent: true,
       sameText: true,
       linkIcons: true,
+      narrativeCoverage: true,
     },
     checks,
     handleMatrix,
@@ -201,6 +214,7 @@ export function buildCheckReport(args: {
     factPresent: facts,
     sameText,
     linkIcons,
+    narrativeCoverage,
     ownedBy: CHECK_OWNER,
     ok: [...registry, ...media].every((f) => f.severity !== "error"),
   };
@@ -243,6 +257,7 @@ export function runCheck(args: CheckArgs): number {
     factPresent: facts,
     sameText,
     linkIcons,
+    narrativeCoverage,
   } = report_;
 
   if (isJsonMode()) {
@@ -261,6 +276,7 @@ export function runCheck(args: CheckArgs): number {
         factPresent: report_.factPresent,
         sameText: report_.sameText,
         linkIcons: report_.linkIcons,
+        narrativeCoverage: report_.narrativeCoverage,
         ownedBy: report_.ownedBy,
       },
     });
@@ -325,6 +341,17 @@ export function runCheck(args: CheckArgs): number {
     );
   }
 
+  // #583: advisory by contract — it names the gap, it never fails the command.
+  section(
+    `narrative coverage (advisory)${platform !== undefined ? ` for ${platform}` : ""}: ${narrativeCoverage.length} finding(s)`,
+  );
+  for (const finding of narrativeCoverage) {
+    line(`  ${finding.severity}: [${finding.code}] ${finding.message} (${finding.path})`);
+  }
+  if (narrativeCoverage.length === 0) {
+    line("  check/narrative-coverage: OK (every claimed handle's platform has a bio or headline)");
+  }
+
   section(
     `surface facts vs the rendered profile${platform !== undefined ? ` for ${platform}` : ""}: ${facts.findings.length} finding(s)`,
   );
@@ -383,7 +410,7 @@ export function runCheck(args: CheckArgs): number {
   }
 
   line(
-    "pasco check: the offline rules above ran — evidence registry, media transport, text limits, the advisory narrative rule (text/same-across-platforms), link icons (check/link-platform-icon), surface facts, and (for brand) the handle matrix.",
+    "pasco check: the offline rules above ran — evidence registry, media transport, text limits, the advisory narrative rules (text/same-across-platforms, check/narrative-coverage), link icons (check/link-platform-icon), surface facts, and (for brand) the handle matrix.",
   );
   // Name the SOURCE, never the file: `load()` merges facts/*.y(a)ml by root
   // property and reports no source, so `facts/checks.yaml` was a claim the
