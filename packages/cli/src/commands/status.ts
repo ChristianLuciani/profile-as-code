@@ -659,12 +659,16 @@ export async function runStatus(args: StatusArgs): Promise<number> {
 
   const filtered = filterReport(reportData, args.platformArg);
 
-  // #583: the narrative axis per targeted surface — derived on every run from
+  // #583: the narrative axis per targeted paste channel, in the resolved lang
+  // (the one `pasco build` publishes by default) — derived on every run from
   // the UNFILTERED ledger (a --platform filter scopes the printed list, never
   // the derivation), stored nowhere.
-  const narrative: NarrativeCoverage[] = narrativeCoverage(profile, reportData).filter(
-    (entry) => args.platformArg === undefined || entry.surface === args.platformArg,
-  );
+  const narrativeLang = args.lang ?? "en";
+  const narrative: NarrativeCoverage[] = narrativeCoverage(
+    profile,
+    reportData,
+    narrativeLang,
+  ).filter((entry) => args.platformArg === undefined || entry.surface === args.platformArg);
 
   const data = {
     ...reportDataOf(filtered, args, publication),
@@ -721,10 +725,13 @@ export async function runStatus(args: StatusArgs): Promise<number> {
     }
     line(`  coverage: ${publicationCoverageLine(publication)}`);
   }
-  // #583: the narrative axis per targeted surface — a claimed handle whose
-  // platform has no text reads as the gap it is, never as a green report.
+  // #583: the narrative axis per targeted paste channel, in the resolved lang
+  // — a claimed handle whose channel has no bio reads as the gap it is, never
+  // as a green report.
   if (narrative.length > 0) {
-    section("narrative — text per targeted surface (derived, never stored)");
+    section(
+      `narrative — bio text per targeted paste channel (lang: ${narrativeLang} · derived, never stored)`,
+    );
     for (const entry of narrative) {
       line(`  ${entry.surface}: ${entry.state}`);
     }

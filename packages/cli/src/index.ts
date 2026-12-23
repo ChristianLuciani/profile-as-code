@@ -605,8 +605,8 @@ rule as not run, never OK; declared: [] says no catalog declares the premise.
 Advisory rules also run here, WARN-only (D12): \`text/same-across-platforms\`
 (a byte-identical headline, or a bio in the same length band, on two
 different platforms), \`check/link-platform-icon\` (a links[] platform with no
-registry icon) and \`check/narrative-coverage\` (a claimed handle whose
-targeted platform declares no bio or headline to paste).
+registry icon) and \`check/narrative-coverage\` (a claimed handle on a targeted
+paste channel with no bio in the resolved lang).
 Remaining rows in facts/checks.yaml ship with the skills checks.yaml union
 (M3) and the full pasco check (M4).`,
   audit: `pasco audit [--json] [--public] [--workspace <path>]

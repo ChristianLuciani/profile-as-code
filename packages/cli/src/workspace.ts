@@ -180,6 +180,11 @@ export function sanitizeSelectionPolicy(raw: SelectionPolicyConfig | undefined):
     const orderKeys = orderKeysOf(r.orderKeys, where);
     const platform = typeof r.platform === "string" && r.platform !== "" ? r.platform : undefined;
     const lang = typeof r.lang === "string" && r.lang !== "" ? r.lang : undefined;
+    if (lang !== undefined && !LANGS.includes(lang)) {
+      // A config typo fails as a CONFIG error (exit 1) at the config home, not
+      // as a usage error downstream — the same discipline `orderKeys` keeps.
+      throw new ConfigError(`${where}: unknown lang "${lang}" (allowed: ${LANGS.join(", ")})`);
+    }
     if (
       mode === undefined &&
       tags === undefined &&
@@ -320,9 +325,11 @@ export function defaultsLang(pascorc: Pascorc, requested?: string): "en" | "es" 
   const stored = pascorc.defaults?.lang;
   if (stored === undefined) return "en";
   // A hand-edited .pascorc can carry any string — the interface type is not a
-  // runtime check. Fail closed at the ONE resolution home so every command
-  // that reads the default (doctor, status, entity, build, fact-present)
-  // inherits it, with the config error class (exit 1), not the usage class.
+  // runtime check. The STORED branch fails closed here (config error class,
+  // exit 1) so every command that reads the default inherits it. The
+  // `requested` branch stays a cast: flag callers re-validate with parseLang
+  // (usage class) and selection-view langs are validated at the config home
+  // (sanitizeSelectionPolicy), so no path reaches a render unvalidated.
   if (!LANGS.includes(stored)) {
     throw new ConfigError(
       `.pascorc defaults.lang "${stored}" is not a contract lang (allowed: ${LANGS.join(", ")})`,

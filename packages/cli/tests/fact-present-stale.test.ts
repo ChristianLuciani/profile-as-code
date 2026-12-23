@@ -10,15 +10,17 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { NON_RENDER_ROOTS, RENDER_FEEDING_ROOTS } from "../src/fact-present.js";
 import { artifactPath } from "../src/publication.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CLI = join(__dirname, "..", "dist", "index.js");
+const SCHEMA = join(__dirname, "..", "..", "..", "schema", "profile.schema.json");
 
 const created: string[] = [];
 afterAll(() => {
@@ -153,5 +155,37 @@ describe("fact-present text finding — stale vs hand-edited (#578)", () => {
     expect(findings[0]?.message).toContain("hand-editing");
     expect(findings[0]?.message).not.toContain("predates");
     expect(findings[0]?.message).not.toContain("run pasco build first");
+  });
+});
+
+describe("newestFactsMtime root classification — the mechanical guard", () => {
+  it("every schema root is classified exactly once — a new root fails CI until classified", () => {
+    const schema = JSON.parse(readFileSync(SCHEMA, "utf8")) as {
+      properties: Record<string, unknown>;
+    };
+    const roots = Object.keys(schema.properties).sort();
+    const feeding = [...RENDER_FEEDING_ROOTS].sort();
+    const nonRender = [...NON_RENDER_ROOTS].sort();
+    // Disjoint: no root is both counted and excluded.
+    expect(feeding.filter((r) => nonRender.includes(r))).toEqual([]);
+    // The union covers the schema exactly: an unclassified new root fails here.
+    expect([...feeding, ...nonRender].sort()).toEqual(roots);
+  });
+
+  it("the excluded roots are the verified non-render ones (ledger, catalog, log)", () => {
+    // credentials/artifacts/skills are NOT excluded: the github-readme renderer
+    // reads them (index.ts:286,323,343-356), so editing them CAN stale that
+    // artifact and must keep flipping the branch to "run pasco build first".
+    expect(NON_RENDER_ROOTS).toEqual([
+      "deployments",
+      "releases",
+      "checks",
+      "languages",
+      "education",
+      "achievements",
+    ]);
+    expect(RENDER_FEEDING_ROOTS).toContain("credentials");
+    expect(RENDER_FEEDING_ROOTS).toContain("artifacts");
+    expect(RENDER_FEEDING_ROOTS).toContain("skills");
   });
 });

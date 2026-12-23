@@ -34,7 +34,7 @@ import { authorizeEgress, egressReceipt, egressRefusalData } from "../egress-gat
 import { EXIT } from "../exit.js";
 import { RENDERERS } from "../generated/renderers.gen.js";
 import { isJsonMode, line, report, section, warn } from "../output.js";
-import { artifactPath, targetedSurfaces } from "../publication.js";
+import { artifactPath, isPasteChannel, targetedSurfaces } from "../publication.js";
 import type { Pascorc } from "../workspace.js";
 import { ConfigError, defaultsLang, sanitizeSelectionPolicy } from "../workspace.js";
 
@@ -354,15 +354,26 @@ export function runBuild(args: BuildArgs): number {
     for (const h of s.headlines) line(`  headline: ${h.text}`);
     if (s.bios.length === 0 && s.headlines.length === 0) {
       const wroteArtifact = written.some((w) => w.platform === s.platform);
-      if (targeted.has(s.platform)) {
-        // #583: a channel the workspace TARGETS consumes a text that does not
-        // exist — name the consequence and the field to declare, per surface.
-        // A renderer still builds its artifact from the declared facts (#396);
-        // info, never a failure (D12).
+      if (targeted.has(s.platform) && isPasteChannel(s.platform)) {
+        // #583: a paste channel the workspace TARGETS consumes a text that
+        // does not exist — name the consequence and the field to declare, per
+        // surface AND lang (the render consumes bios[] in this lang only; a
+        // bio declared in another lang cannot fill it). Info, never a failure
+        // (D12).
         line(
           wroteArtifact
-            ? `  (0 base texts for this platform+lang — the artifact is still written from the declared facts; paste channels need a text: declare bios[] with platform: ${s.platform} or headlines[] with platform: ${s.platform})`
-            : `  no bio to paste — declare bios[] with platform: ${s.platform} (or headlines[] with platform: ${s.platform}); no artifact written for this platform+lang`,
+            ? `  (0 base texts for this platform+lang — the artifact is still written from the declared facts; paste channels need a text: declare bios[] with platform: ${s.platform} and lang: ${lang})`
+            : `  no bio to paste — declare bios[] with platform: ${s.platform} and lang: ${lang}; no artifact written for this platform+lang`,
+        );
+      } else if (targeted.has(s.platform)) {
+        // A targeted surface that deploys itself (git/api) has nothing to
+        // paste and its render may not read narrative rows at all — no
+        // declare-advice here (it would silence the axis without substance);
+        // only the #396 fact.
+        line(
+          wroteArtifact
+            ? "  (0 base texts for this platform+lang — the artifact is still written from the declared facts; this surface deploys automatically, nothing to paste)"
+            : "  (0 base texts for this platform+lang — and no artifact written; this surface deploys automatically from the declared facts)",
         );
       } else {
         // #396: "no texts" was read as "nothing was produced". A renderer builds

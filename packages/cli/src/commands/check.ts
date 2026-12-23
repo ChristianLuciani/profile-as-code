@@ -54,9 +54,9 @@ import { DEFAULT_CHECKS } from "../default-checks.js";
 import { EXIT } from "../exit.js";
 import { factPresentFindings } from "../fact-present.js";
 import { limitFindings } from "../limits.js";
-import { narrativeCoverageFindings } from "../narrative.js";
+import { narrativeCoverageFindings, narrativeFindingPath } from "../narrative.js";
 import { isJsonMode, line, report, section } from "../output.js";
-import type { Pascorc } from "../workspace.js";
+import { defaultsLang, type Pascorc } from "../workspace.js";
 
 export const CHECK_OWNER =
   "M6: handle-matrix rules (brand, offline) executed; M7 (D17/§18.8): registry checks (credential-expiry, verify-url-document-host, no-private-in-public-output) executed; M8 (§18.6): media-transport rules executed; limits: max-chars/min-chars over existing rows executed (offline); fact-present (#283): the built surface's fact tokens vs the SSOT render executed (offline); text/same-across-platforms (#462, SPEC §21.8): the advisory narrative rule executed (warn-only); link icons (#511): icon coverage of identity.links against the platform registry executed (warn-only); narrative coverage (#583): claimed handles whose platform has no bio/headline executed (advisory, warn-only); remaining catalog ships with M3/M4 (SPEC §7)";
@@ -181,11 +181,14 @@ export function buildCheckReport(args: {
   // names the platforms a declared link references without one. WARN because
   // the link still renders; the badge is what is missing.
   const linkIcons = linkIconFindings(profile);
-  // #583: narrative coverage — a claimed handle whose platform has no bio or
-  // headline is a handle you can log into but cannot fill. Advisory, WARN-only;
-  // scoped to the addressed platform when one is given, like every section here.
-  const narrativeCoverage = narrativeCoverageFindings(profile).filter(
-    (finding) => platform === undefined || finding.path === `socialHandles:${platform}`,
+  // #583: narrative coverage — a claimed handle on a targeted paste channel
+  // with no bio in the resolved lang is a handle you can log into but cannot
+  // fill. Advisory, WARN-only; scoped to the addressed platform when one is
+  // given, like every section here. The lang is the resolved default (the one
+  // `pasco build` publishes without --lang); the path format has ONE home
+  // (narrativeFindingPath) so this filter cannot drift from the writer.
+  const narrativeCoverage = narrativeCoverageFindings(profile, defaultsLang(args.pascorc)).filter(
+    (finding) => platform === undefined || finding.path === narrativeFindingPath(platform),
   );
 
   return {

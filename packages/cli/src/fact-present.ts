@@ -295,23 +295,68 @@ function textFinding(
   );
 }
 
-/** Roots that live in facts/ but never feed a render — the deploy ledger
- *  (`deployments`) and the check catalog (`checks`). A newer ledger row or
- *  catalog edit must not flip the text-difference branch to "predates the
- *  SSOT": only a file the render reads can make an artifact stale. */
-const NON_RENDER_ROOTS = new Set(["deployments", "checks"]);
+/** The facts/ roots whose edit can change some artifact's bytes — they reach
+ *  compile()'s slice or the structuredData assembly. VERIFIED against
+ *  compile.ts, structured-data.ts, every renderer and the paste core:
+ *  `credentials`/`artifacts`/`skills` ARE read by the github-readme renderer
+ *  (index.ts:286,323,343-356), so they stay counted — excluding them would
+ *  let a stale github-readme artifact read as hand-editing. In-workspace
+ *  media lives at `<workspace>/media/`, outside facts/, so it never entered
+ *  this scan. */
+export const RENDER_FEEDING_ROOTS: readonly string[] = [
+  "identity",
+  "experience",
+  "projects",
+  "publications",
+  "skills",
+  "bios",
+  "headlines",
+  "positioning",
+  "audiences",
+  "keywords",
+  "socialHandles",
+  "newsletter",
+  "podcast",
+  "press",
+  "flavor",
+  "active",
+  "credentials",
+  "artifacts",
+  "faq",
+];
+
+/** The facts/ roots verified to reach NO render path — editing one cannot
+ *  make an artifact stale, so it must not flip the text-difference branch to
+ *  "predates the SSOT": the deploy ledger (`deployments`), the release events
+ *  (`releases`), the check catalog (`checks` — it reaches the slice but no
+ *  renderer, the paste core or structuredData reads it), the spoken-languages
+ *  list (`languages`), `education` and `achievements` (read by completeness
+ *  and the log commands, not by compile). The classification is pinned
+ *  mechanically: the fact-present stale test asserts every schema root sits
+ *  in exactly one of the two sets, so a new root fails CI until classified. */
+export const NON_RENDER_ROOTS: readonly string[] = [
+  "deployments",
+  "releases",
+  "checks",
+  "languages",
+  "education",
+  "achievements",
+];
+
+const RENDER_FEEDING = new Set(RENDER_FEEDING_ROOTS);
 
 /** The newest mtime among the SSOT files that feed the render (facts/ or the
  *  legacy content/ alias — `factsDir` returns the directory NAME, so join it
  *  to the workspace). Filesystem metadata, not a clock read — deterministic
- *  for a given tree (#578). */
+ *  for a given tree (#578). Only RENDER_FEEDING_ROOTS count: a newer ledger
+ *  row, catalog edit or log entry must not flip the branch. */
 function newestFactsMtime(workspace: string): number {
   const dir = join(workspace, factsDir(workspace));
   if (!existsSync(dir)) return 0;
   let newest = 0;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
-    if (NON_RENDER_ROOTS.has(entry.name.replace(/\.(yaml|yml|toml)$/i, ""))) continue;
+    if (!RENDER_FEEDING.has(entry.name.replace(/\.(yaml|yml|toml)$/i, ""))) continue;
     const mtime = statSync(join(dir, entry.name)).mtimeMs;
     if (mtime > newest) newest = mtime;
   }
