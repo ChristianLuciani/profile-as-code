@@ -1,0 +1,9 @@
+{
+  "canonicalSurfaces": [
+    {
+      "path": "README.md",
+      "reason": "fixture: no removal trigger declared"
+    }
+  ],
+  "records": []
+}

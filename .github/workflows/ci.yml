@@ -160,6 +160,17 @@ jobs:
           node scripts/spec-drefs/test.mjs
           node scripts/spec-drefs/check.mjs --check
 
+      # Issue #594: the release runbook makes every surface that STATES the
+      # shipped version part of the preparation, and the README was the one
+      # surface no gate read (#505, #531). The site barrier cannot close it:
+      # that gate reads the surfaces the PAGE publishes, after the workspace is
+      # built. Zero deps, so it runs before `pnpm install`; the gate header and
+      # the self-test header carry the rule semantics and the pins.
+      - name: Live documentation version claims (offline, self-tested, #594)
+        run: |
+          node scripts/doc-claims/test.mjs
+          node scripts/doc-claims/check.mjs
+
       # Issue #201 / #277: the project page gate no longer runs here. The page now
       # links to documentation pages that are PROJECTED, not committed — so the
       # gate needs `site/docs/` to exist, which needs the workspace dependencies

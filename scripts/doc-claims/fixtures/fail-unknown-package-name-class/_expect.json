@@ -1,0 +1,15 @@
+{
+  "exit": 1,
+  "contains": [
+    "E-DOC-CLAIM-UNKNOWN",
+    "E-DOC-CLAIM-MALFORMED",
+    "docs/GUIDE.md:1",
+    "docs/GUIDE.md:2",
+    "docs/GUIDE.md:3",
+    "@profile-as-code/ghost_pkg",
+    "@profile-as-code/ghost.pkg",
+    "@profile-as-code/GHOST",
+    "@profile-as-code/foo!bar"
+  ],
+  "tree_files": 2
+}
