@@ -110,6 +110,7 @@ El CLI `pasco` ofrece un conjunto integral de comandos para gestionar el ciclo d
 - 🚀 **`pasco init [dir] [--flavor brand]`** — Inicializa un nuevo workspace con estructura completa, listo para personas u organizaciones (`brand`).
 - 🩺 **`pasco doctor [--json]`** — Revisa la salud del entorno, requisitos de Node/motor, schema y los deltas de migración que falten.
 - ✅ **`pasco validate [--json]`** — Valida tus datos contra el JSON Schema v2.0, verifica drifts entre hechos y perfiles, y comprueba consistencia GEO.
+- 📖 **`pasco contract [<dot.path>] [--json]`** — Lee el contrato del CLI en pantalla, offline y sin red: tipo, obligatoriedad, aplicabilidad por flavor, valores de enum, límites y un ejemplo mínimo válido por propiedad raíz, derivado del schema (nunca una tabla escrita a mano).
 - 🔨 **`pasco build [platform] [--lang]`** — Compila determinísticamente los perfiles optimizados para cada plataforma configurada.
 - 👁️ **`pasco preview [--out <dir>] [--no-open]`** — Genera una página HTML local y autónoma en `.pasco/preview/` para ver todos los perfiles renderizados en tu navegador.
 - ✏️ **`pasco edit <path> [--set <text> [--check]]`** — Lee, previsualiza o modifica campos específicos del contrato YAML preservando comentarios (`--list` para explorar rutas disponibles).
