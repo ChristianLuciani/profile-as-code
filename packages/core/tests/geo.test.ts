@@ -707,7 +707,7 @@ describe("geo/name-collision: the message names the fields it reads (#576)", () 
     expect(c?.detail).toContain("disambiguated by the declared");
   });
 
-  it("brand flavor: the message names identity.location — the field a brand owns — and clears the same way", () => {
+  it("brand flavor: the same message names the fields the predicate reads — and clears the same way", () => {
     const bare = `name: Clapps\ndefinition:\n  en: "Clapps is a software company based in Cuenca, Ecuador."\n`;
     const c = find(
       geoCheck(load(ws({ "flavor.yaml": "brand\n", "identity.yaml": bare }))),
@@ -715,10 +715,12 @@ describe("geo/name-collision: the message names the fields it reads (#576)", () 
     );
     expect(c?.score).toBe(0);
     expect(c?.severity).toBe("info");
+    // #598 pass-2 F5: ONE message for every flavor — the predicate reads
+    // identity.location AND experience[].role for a brand too (§17.1 keeps
+    // experience[] meaningful for a brand), so the message names both.
     expect(c?.detail).toBe(
-      "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location and name it in the definition",
+      "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition",
     );
-    expect(c?.detail).not.toContain("experience");
 
     const declared = `name: Clapps\nlocation: Cuenca, Ecuador\ndefinition:\n  en: "Clapps is a software company based in Cuenca, Ecuador."\n`;
     const c2 = find(
@@ -727,5 +729,22 @@ describe("geo/name-collision: the message names the fields it reads (#576)", () 
     );
     expect(c2?.score).toBe(1);
     expect(c2?.detail).toContain("disambiguated by the declared");
+
+    // ...and a brand clears via experience[].role too — the field the message
+    // names (message and predicate agree, #598 pass-2 F5)
+    const viaRole = find(
+      geoCheck(
+        load(
+          ws({
+            "flavor.yaml": "brand\n",
+            "identity.yaml": `name: Clapps\ndefinition:\n  en: "Clapps is a software company led by a systems engineer."\n`,
+            "experience.yaml": `- org: Fictional Org\n  role: systems engineer\n  start: "2020-01-01"\n`,
+          }),
+        ),
+      ),
+      "geo/name-collision",
+    );
+    expect(viaRole?.score).toBe(1);
+    expect(viaRole?.detail).toContain("disambiguated by the declared");
   });
 });

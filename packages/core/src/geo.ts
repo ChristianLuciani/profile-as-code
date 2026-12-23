@@ -160,11 +160,12 @@ function semanticAnchors(profile: Profile): SemanticAssociationCoverage {
  *   3. declared a realization only → the mirror of case 2: same non-eligibility, different
  *                                    reason (a realization indicates the entity indirectly)
  */
-function identityAuthorityDetail(profile: Profile): string {
+function identityAuthorityDetail(profile: Profile, isBrand: boolean): string {
   const identity = profile.identity;
   // #577: the wording addresses the flavor — a brand is "this identity",
   // never "you". The predicate (which links are eligible) never branches.
-  const isBrand = profile.flavor === "brand";
+  // isBrand arrives from geoCheck (which derives it once) — one flavor
+  // derivation in the module, not one per function.
   const declared = linksWithRole(identity, "identity");
   if (declared.length > 0) {
     // Unreachable by construction (`entityId` returns the first declared link's url, and
@@ -381,9 +382,11 @@ export function geoSection(label: string, detail: string, subset: GeoCheck[]): G
  * checks already computed, never a new metric and never a second score.
  * UNMET = applicable and `score < 1` (a partially met check is still a gap —
  * `sameAs` at 1/5 is one); an N/A code carries no weight, so it is excluded.
- * Ordered by weight descending, ties by score ascending (the larger gap
- * first) then code ascending in byte order (D19 — the one home of text
- * order) — deterministic, no clock, no model. Exported
+ * Ordered by declared weight descending (never by recoverable points — the
+ * #577 contract is the highest-weight unmet gaps), ties by score ascending
+ * (the larger gap first) then code ascending in byte order (byte-order.ts —
+ * the one home of text-order comparisons; SPEC §15.3 names the code-unit
+ * choice) — deterministic, no clock, no model. Exported
  * so the ordering is pinned by a test.
  */
 export function projectNextGaps(checks: readonly GeoCheck[]): GeoGap[] {
@@ -488,7 +491,7 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       detail:
         sd.fields.id !== undefined
           ? `@id = ${sd.fields.id} (from the role: identity link)`
-          : identityAuthorityDetail(profile),
+          : identityAuthorityDetail(profile, isBrand),
     },
     {
       code: "geo/sameas-links",
@@ -740,12 +743,11 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
             return `one-word identity disambiguated by the declared ${JSON.stringify(o.qualifier)} in its definition`;
           case "unqualified":
             // #576: the message names the fields the predicate READS —
-            // identity.location and experience[].role titles — never the
-            // definition prose (which the predicate never parses). The brand
-            // variant names identity.location, the field a brand owns.
-            return isBrand
-              ? "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location and name it in the definition"
-              : "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition";
+            // identity.location and experience[].role titles, for EVERY
+            // flavor (the predicate reads both for every flavor) — never the
+            // definition prose (which the predicate never parses). One
+            // message, so the remedy and the predicate cannot disagree.
+            return "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition";
         }
       })(),
     },

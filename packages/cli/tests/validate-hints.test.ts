@@ -88,7 +88,10 @@ describe("pasco validate renders the refusal contract (#569)", () => {
     expect(envelope.error.kind).toBe("schema");
     const platform = envelope.error.violations.find((v) => v.path === "socialHandles.0.platform");
     expect(platform?.message).toBe('Invalid option: "github" is not one of the declared values');
-    expect(platform?.hint).toBe('did you mean "github-org"?');
+    // default (person) flavor: the path + flavor remedy row, never a brand surface
+    expect(platform?.hint).toBe(
+      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)",
+    );
     expect(platform?.actual).toBe("github");
     expect(Array.isArray(platform?.expected)).toBe(true);
     expect(platform?.expected).toContain("github-org");
@@ -100,7 +103,7 @@ describe("pasco validate renders the refusal contract (#569)", () => {
     expect(definition?.actual).toBe(179);
   });
 
-  it("renders the person-flavor did-you-mean line and no hint for unrelated values", () => {
+  it("renders the person-flavor path hint (never a brand surface) for any value on socialHandles", () => {
     const github = workspace({
       "identity.yaml": "name: X\n",
       "socialHandles.yaml": "- platform: github\n  handle: h\n  status: claimed\n",
@@ -108,17 +111,19 @@ describe("pasco validate renders the refusal contract (#569)", () => {
     const res = run(["validate", "--workspace", github]);
     expect(res.code).toBe(1);
     expect(res.stderr).toContain(
-      '  socialHandles.0.platform: Invalid option: "github" is not one of the declared values — did you mean "github-org"?\n',
+      '  socialHandles.0.platform: Invalid option: "github" is not one of the declared values — use identity.links[] (socialHandles is the brand handle matrix — a person\'s own presence is a link row, not a handle)\n',
     );
 
-    const whatsapp = workspace({
+    // an unrelated value (myspace — stable; whatsapp joins the enum in #574):
+    // same path hint, still no did-you-mean and no inline dump
+    const myspace = workspace({
       "identity.yaml": "name: X\n",
-      "socialHandles.yaml": "- platform: whatsapp\n  handle: h\n  status: claimed\n",
+      "socialHandles.yaml": "- platform: myspace\n  handle: h\n  status: claimed\n",
     });
-    const res2 = run(["validate", "--workspace", whatsapp]);
+    const res2 = run(["validate", "--workspace", myspace]);
     expect(res2.code).toBe(1);
     expect(res2.stderr).toContain(
-      '  socialHandles.0.platform: Invalid option: "whatsapp" is not one of the declared values\n',
+      '  socialHandles.0.platform: Invalid option: "myspace" is not one of the declared values — use identity.links[] (socialHandles is the brand handle matrix — a person\'s own presence is a link row, not a handle)\n',
     );
     expect(res2.stderr).not.toContain("did you mean");
   });

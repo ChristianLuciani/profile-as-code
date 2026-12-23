@@ -28,7 +28,7 @@ function violationsOf(value: unknown) {
 }
 
 describe("enum refusals name ONE nearest value, never the list (#569)", () => {
-  it("pins the github → github-org refusal verbatim (default/person flavor)", () => {
+  it("pins the github refusal verbatim in the default (person) flavor — the hint names the person's own home", () => {
     const issues = violationsOf({
       identity: { name: "X" },
       socialHandles: [{ platform: "github", handle: "h", status: "claimed" }],
@@ -37,7 +37,12 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     const issue = issues[0]!;
     expect(issue.path).toBe("socialHandles.0.platform");
     expect(issue.message).toBe('Invalid option: "github" is not one of the declared values');
-    expect(issue.hint).toBe('did you mean "github-org"?');
+    // #598 pass-2 F3: a person's refusal on this path never names a brand
+    // surface — the remedy row (path + flavor) takes precedence over the
+    // did-you-mean suggestion.
+    expect(issue.hint).toBe(
+      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)",
+    );
     expect(issue.actual).toBe("github");
     // The full list travels structurally in `expected` — never inline.
     expect(issue.message).not.toContain("github-readme");
@@ -46,12 +51,14 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     expect(issue.expected).not.toContain("github");
   });
 
-  it("is case-insensitive: GitHub suggests github-org too", () => {
+  it("is case-insensitive: GitHub carries the same person-flavor hint", () => {
     const issues = violationsOf({
       identity: { name: "X" },
       socialHandles: [{ platform: "GitHub", handle: "h", status: "claimed" }],
     });
-    expect(issues[0]?.hint).toBe('did you mean "github-org"?');
+    expect(issues[0]?.hint).toBe(
+      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)",
+    );
   });
 
   it("names the brand remedy verbatim in a brand workspace", () => {
@@ -66,14 +73,35 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     );
   });
 
-  it("gives NO suggestion for an unrelated value — and still no inline dump", () => {
+  it("an unrelated value gets no nearest suggestion and no inline dump (myspace — stable; whatsapp joins the enum in #574)", () => {
     const issues = violationsOf({
       identity: { name: "X" },
-      socialHandles: [{ platform: "whatsapp", handle: "h", status: "claimed" }],
+      socialHandles: [{ platform: "myspace", handle: "h", status: "claimed" }],
     });
-    expect(issues[0]?.message).toBe('Invalid option: "whatsapp" is not one of the declared values');
-    expect(issues[0]?.hint).toBeUndefined();
+    expect(issues[0]?.message).toBe('Invalid option: "myspace" is not one of the declared values');
+    // person flavor: the path + flavor row rides along, but it is never a
+    // did-you-mean — myspace is neither a prefix nor inside the typo zone
+    expect(issues[0]?.hint).toBe(
+      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)",
+    );
+    expect(issues[0]?.hint).not.toContain("did you mean");
     expect(Array.isArray(issues[0]?.expected)).toBe(true);
+  });
+
+  it("caps the inline list for a NON-string actual too (platform: 42 — zod's raw message would dump the whole enum)", () => {
+    const issues = violationsOf({
+      identity: { name: "X" },
+      socialHandles: [{ platform: 42, handle: "h", status: "claimed" }],
+    });
+    expect(issues).toHaveLength(1);
+    const issue = issues[0]!;
+    expect(issue.path).toBe("socialHandles.0.platform");
+    expect(issue.message).toBe("Invalid option: 42 is not one of the declared values");
+    expect(issue.message).not.toContain("github-readme");
+    const expected = issue.expected;
+    expect(Array.isArray(expected)).toBe(true);
+    // above the inline limit — the exact size moves with the enum, the rule does not
+    if (Array.isArray(expected)) expect(expected.length).toBeGreaterThan(8);
   });
 
   it("keeps the inline list for small enums and still suggests a typo", () => {
@@ -154,9 +182,16 @@ describe("the bounded remedy table (#569)", () => {
     expect(remedyHint("socialHandles.0.platform", "instagram", "brand")).toBe(
       'use "instagram-standalone" (a brand workspace declares the org/page surface)',
     );
-    // person flavor (or absent): the brand rows do not fire
-    expect(remedyHint("socialHandles.0.platform", "github", "person")).toBeNull();
-    expect(remedyHint("socialHandles.0.platform", "github", undefined)).toBeNull();
+    // non-brand flavor (or absent): the path + flavor row names the person's
+    // own home — for ANY value on the path, not only the table's slugs
+    const personHome =
+      "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
+    expect(remedyHint("socialHandles.0.platform", "github", "person")).toBe(personHome);
+    expect(remedyHint("socialHandles.0.platform", "github", undefined)).toBe(personHome);
+    expect(remedyHint("socialHandles.0.platform", "myspace", "person")).toBe(personHome);
+    // brand flavor with a value outside the table: no row (the nearest-value
+    // suggestion may still fire in mapIssue)
+    expect(remedyHint("socialHandles.0.platform", "myspace", "brand")).toBeNull();
     // non-string actuals never fire
     expect(remedyHint("identity.links.0.url", 42, "brand")).toBeNull();
     expect(BRAND_PLATFORM_REMEDY).toEqual({
@@ -183,8 +218,12 @@ describe("the nearest-value gate is deterministic (#569)", () => {
     // carries no length guard (git → github)
     expect(nearestEnumValue("cot", ["cats"])).toBeNull();
     expect(nearestEnumValue("git", ["github"])).toBe("github");
-    // not close / too short / empty: no suggestion
-    expect(nearestEnumValue("whatsapp", values)).toBeNull();
+    // the prefix rule carries no length guard (declared): a 1-character typing
+    // that is a prefix still suggests — g → gmb (nearest by distance among the
+    // prefix matches)
+    expect(nearestEnumValue("g", ["gmb", "github-org"])).toBe("gmb");
+    // neither a prefix nor inside the typo zone (or empty): no suggestion
+    expect(nearestEnumValue("myspace", values)).toBeNull();
     expect(nearestEnumValue("fb", values)).toBeNull();
     expect(nearestEnumValue("", values)).toBeNull();
   });

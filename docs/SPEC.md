@@ -2059,32 +2059,44 @@ verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
   itself has at least 4 characters (the typo zone — `linkedn` → `linkedin`;
   the guard sits on the TYPED value, so a 3-character typing like `cot` gets
   no distance-based suggestion even when a 4-character candidate (`cats`) is
-  within distance 2); ties break by enum order. Short or unrelated values get
-  no suggestion (`whatsapp`, `fb`). Enums above 8 values never dump inline —
+  within distance 2); ties break by enum order. A value that is neither a
+  case-insensitive prefix of any candidate nor inside the typo zone gets no
+  suggestion (`myspace`, `fb`); the prefix rule carries no length guard, so a
+  short typing that IS a prefix still suggests (`git` → `github-org`,
+  `g` → `gmb`) — declared and pinned, not an oversight. Enums above 8 values
+  never dump inline —
   the full list travels in `--json` `expected` and, once #568 lands, a hint
   may point at `pasco contract <path>` (one pointer, not a paragraph); smaller
   enums keep their inline list. **Declared trade-off:** when no nearest value
   and no remedy row fire on a long enum, the human line names neither the list
   nor a pointer — the categorical no-dump rule wins over a per-case pointer,
   and the reader's recourse is `--json` `expected` (or `pasco contract <path>`
-  once #568 lands); the silence is a contract decision, not an oversight. On
-  the `socialHandles[].platform` path the suggestion names the brand surface
-  for any flavor (`github` → `did you mean "github-org"?`): that path is the
-  brand handle matrix (§17.1), and a person's own GitHub presence is declared
-  in `identity.links[].platform` (a free string, no enum), not in
-  `socialHandles`. Pinned message: `Invalid option: "github" is not one of the
-  declared values` with hint `did you mean "github-org"?`.
+  once #568 lands); the silence is a contract decision, not an oversight.
+  Pinned message: `Invalid option: "github" is not one of the declared
+  values`. The hint that rides with it depends on the flavor — the remedy
+  table below names a brand workspace its org/page surface and a non-brand
+  workspace its own home (`identity.links[]`), never a brand surface.
 - **Length refusals name both numbers**: `Too big: 179 > 160 characters`
   (`expected` = the limit, `actual` = the measured length).
 - **A bounded remedy table — no guessing.** Every row keys on the violation
-  path plus the actual value and names a field the contract already declares:
+  path plus the actual value — or on the path plus the flavor when the path's
+  meaning is flavor-scoped — and names a field the contract already declares:
   `identity.links[].url` with a `mailto:` scheme → hint
   `use identity.email (a contact address is a field, not a link)`;
   `socialHandles[].platform` in a `brand` workspace carrying
-  `github`/`linkedin`/`instagram` → hint naming `github-org`/`linkedin-page`/
-  `instagram-standalone` (the platform enum is shared across flavors, D16 —
-  `linkedin` and `instagram` validate today, so those rows arm only when a
-  violation actually carries the value).
+  `github`/`linkedin`/`instagram` → hint
+  `use "github-org" (a brand workspace declares the org/page surface)` (and the
+  linkedin-page/instagram-standalone rows). The platform enum is shared across
+  flavors (D16) and `linkedin`/`instagram` are VALID enum values, so no refusal
+  ever fires for them — **today only the `github` row can arm from a refusal**;
+  the brand/person distinction for valid handle values belongs to a cross-field
+  check (a declared limit, not a refusal row). The same path in a **non-brand**
+  workspace carries the hint
+  `use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)`:
+  that path is the brand handle matrix (§17.1) and a person's own presence is
+  declared in `identity.links[]` (free-form platform), so a person's refusal
+  never names a brand surface — on this path the remedy row takes precedence
+  over the did-you-mean suggestion.
 - Tests pin the messages verbatim: they are the contract of a refusal, so a
   wording change is a deliberate SPEC edit, never a side effect.
 
@@ -2127,7 +2139,7 @@ not a bad profile.
 | `geo/faq-coverage` | `faq[]` absent, < 3 rows, a duplicate `q` (collapses into one answer surface), or a row without `source` | WARN | 0.06 |
 | `geo/freshness` | no `dateModified`-bearing fact in the last 12 months — calendar window; future-dated facts cannot evidence freshness and are reported as an anomaly. A fact is read at its own precision: a **day-precision** datum (`press[].date`, `credentials[].issued`, both schema `date`) is future-dated after `now`, compared at the UTC midnight its date names — a reader east of UTC can therefore see "today" as future until UTC midnight, declared rather than hidden; an **instant** datum (`deployments[].deployedAt`, schema `date-time`) is compared at its exact instant; a bare `publications[].year` carries YEAR precision and cannot be future-dated before Jan 1 of the following year, and is reported by its year, never its synthetic December edge. One clock read (`now`, UTC) serves the whole report (newest `deployments[].deployedAt`, `press[].date`, `credentials[].issued`, newest `publications[].year`). The freshness readings collapse to the newest datum per kind, so a future-dated fact still fails the signal even when a current-year publication exists — the anomaly is reported by name, never hidden behind the fresh one | INFO | 0.03 |
 | `geo/sameas-coverage` | a `claimed` handle resolving to a URL that is NOT in the emitted `sameAs` set (e.g. its URL is the `@id`, excluded by the assembler), or fewer than 3 `role: realization` links | WARN | 0.04 |
-| `geo/name-collision` | a one-word entity name whose `definition` carries no disambiguating qualifier (`location` or an `experience[].role` title — matched case-insensitively, like the name containment above) — homonyms cannot be detected offline: the code reports the risk it can observe, marks the unobservable as `[?]`, and never claims a collision it did not see. **The qualifier list is declared fields only (#576): definition prose never counts** — a definition that mentions the country is not a qualifier (offline determinism: no prose parsing, no model, no network; extending the predicate to read prose was rejected as an unbounded heuristic that would let a copywriter's sentence decide a data question). The unmet message names the fields the predicate reads — `declare identity.location (or an experience[].role) and name it in the definition`; the brand flavor names `identity.location`, the field a brand owns — so the remedy and the predicate cannot disagree | INFO | 0.01 |
+| `geo/name-collision` | a one-word entity name whose `definition` carries no disambiguating qualifier (`location` or an `experience[].role` title — matched case-insensitively, like the name containment above) — homonyms cannot be detected offline: the code reports the risk it can observe, marks the unobservable as `[?]`, and never claims a collision it did not see. **The qualifier list is declared fields only (#576): definition prose never counts** — a definition that mentions the country is not a qualifier (offline determinism: no prose parsing, no model, no network; extending the predicate to read prose was rejected as an unbounded heuristic that would let a copywriter's sentence decide a data question). The unmet message names the fields the predicate reads — `declare identity.location (or an experience[].role) and name it in the definition` — for EVERY flavor (the predicate reads both for every flavor; §17.1 keeps `experience[]` meaningful for a brand), so the remedy and the predicate cannot disagree | INFO | 0.01 |
 
 **`geo/evidence-claims` is N/A, not a weighted sentinel (#399).** The pre-v1.10
 check `geo/evidence-claims` (weight 0.08) has nothing to measure while **no
@@ -2180,7 +2192,10 @@ the GEO codes above stay the profile-side readiness signals.
 `nextGaps[]` — the three highest-weight UNMET applicable checks (`score < 1`;
 a partially met check is still a gap — `sameAs` at 1/5 is one — and an N/A
 code carries no weight, so it is excluded), ordered by weight descending,
-ties by score ascending (the larger gap first) then code ascending. Each
+ties by score ascending (the larger gap first) then code ascending — by
+DECLARED weight, never by recoverable points: a heavy check nearly met still
+outranks a light one unmet, and that ordering is the #577 contract (the three
+highest-weight unmet gaps), declared rather than measured. Each
 entry is `{ code, weight, detail }` — a projection of data already computed,
 never a new metric and never a second score. `pasco validate` prints them as
 one `next:` line at the end of the GEO section

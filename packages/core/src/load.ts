@@ -77,9 +77,10 @@ function editDistance(a: string, b: string): number {
  * `github-org`) or within edit distance 2 when the TYPED value itself has at
  * least 4 characters (the typo zone — `linkedn` → `linkedin`; the guard sits
  * on the typed value, so a shorter typing gets no distance-based suggestion
- * even when a candidate is within distance 2). Short or unrelated values get NO
- * suggestion (`whatsapp` is distance 5 from its nearest slug; `fb` is
- * distance 2 from three unrelated ones). Ties break by enum order. Exported so
+ * even when a candidate is within distance 2). The PREFIX rule carries no
+ * length guard: a short typing that is a prefix still suggests (`g` → `gmb`).
+ * A value that is neither a prefix of any candidate nor inside the typo zone
+ * gets NO suggestion (`myspace`, `fb`). Ties break by enum order. Exported so
  * the gate is pinned by a test.
  */
 export function nearestEnumValue(typed: string, values: readonly string[]): string | null {
@@ -106,7 +107,10 @@ export function nearestEnumValue(typed: string, values: readonly string[]): stri
  * The bounded remedy table (#569): the `socialHandles[].platform` values a
  * brand workspace means when it types the person slug. The platform enum is
  * shared across flavors (D16), so `linkedin`/`instagram` validate today and
- * these rows arm only when a violation actually carries the value.
+ * these rows arm only when a violation actually carries the value — which
+ * today only `github` does (the other two are valid enum values, so no refusal
+ * fires for them; the rows stay declared for the day the enum or the
+ * validation changes).
  */
 export const BRAND_PLATFORM_REMEDY: Readonly<Record<string, string>> = {
   github: "github-org",
@@ -116,9 +120,10 @@ export const BRAND_PLATFORM_REMEDY: Readonly<Record<string, string>> = {
 
 /**
  * The remedy a violation can name (#569), or null — a bounded table, no
- * guessing: every row keys on the violation path plus the actual value and
- * names a field the contract already declares. Exported so the table is
- * pinned by a test.
+ * guessing: every row keys on the violation path plus the actual value (or on
+ * the path plus the flavor when the path is flavor-scoped, like
+ * `socialHandles[].platform`) and names a field the contract already declares.
+ * Exported so the table is pinned by a test.
  */
 export function remedyHint(path: string, actual: unknown, flavor: unknown): string | null {
   if (typeof actual !== "string") return null;
@@ -126,11 +131,19 @@ export function remedyHint(path: string, actual: unknown, flavor: unknown): stri
   if (/^identity\.links\.\d+\.url$/.test(path) && value.startsWith("mailto:")) {
     return "use identity.email (a contact address is a field, not a link)";
   }
-  if (/^socialHandles\.\d+\.platform$/.test(path) && flavor === "brand") {
-    const remedy = BRAND_PLATFORM_REMEDY[value];
-    if (remedy !== undefined) {
-      return `use "${remedy}" (a brand workspace declares the org/page surface)`;
+  if (/^socialHandles\.\d+\.platform$/.test(path)) {
+    if (flavor === "brand") {
+      const remedy = BRAND_PLATFORM_REMEDY[value];
+      if (remedy !== undefined) {
+        return `use "${remedy}" (a brand workspace declares the org/page surface)`;
+      }
+      return null;
     }
+    // Non-brand flavor: this path is the brand handle matrix (§17.1) — a
+    // person's own presence is a link row, never a handle. Name that home
+    // instead of letting the nearest-value suggestion name a brand surface
+    // (in mapIssue the remedy takes precedence over did-you-mean).
+    return "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
   }
   return null;
 }
@@ -162,7 +175,17 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
   if (issue.code === "invalid_value") {
     const values = issue.values.map((v) => String(v));
     if (typeof actual !== "string") {
-      return withRemedy({ path, message: issue.message, expected: values });
+      // A non-string actual still draws zod's raw message, which embeds the
+      // whole list — the same inline dump the string branch caps. The no-dump
+      // rule is about the enum's size, not the value's type, so cap it here too.
+      return withRemedy({
+        path,
+        message:
+          values.length > INLINE_ENUM_LIMIT
+            ? `Invalid option: ${JSON.stringify(actual) ?? String(actual)} is not one of the declared values`
+            : issue.message,
+        expected: values,
+      });
     }
     const nearest = nearestEnumValue(actual, values);
     const hint = remedy ?? (nearest === null ? null : `did you mean ${JSON.stringify(nearest)}?`);
