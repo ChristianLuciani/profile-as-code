@@ -171,6 +171,10 @@ describe("readContract — the dot-path grammar", () => {
       "identity.links.label",
       "identity.links.role",
       "identity.links.url",
+      // D34 (v2.1, #586): links[] rows gained optional `visibility` — this
+      // branch carries it, so the v2.1 shape lists it (merge-integration fix
+      // for main's schema-reader test, PR #601).
+      "identity.links.visibility",
     ]);
   });
 
