@@ -886,6 +886,79 @@ check("a span that never closes joins nothing (pass 8, F4)", () => {
   equal(legal.findings.length, 0, "a closing wrap still clears");
 });
 
+check("a fence opening on a container-exit line is detected (pass 9, F1)", () => {
+  // The old fall-through skipped the fenceOpen check on exit lines: the
+  // top-level fence opening on the quote-exit line was never detected, the
+  // next ``` opened a phantom that swallowed the bare claim below, plus a
+  // phantom unclosed. Post-fix the exit line re-enters structure processing.
+  const source = [
+    "> ```md",
+    "> ejemplo citado",
+    "```sh",
+    "echo contenido",
+    "```",
+    "El issue está cerrado.",
+    "```",
+    "otro ejemplo",
+    "```",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "the bare claim after the fences is seen");
+  equal(findings[0].line, 6, "the prose claim line");
+  equal(unclosed.length, 0, "no phantom unclosed");
+});
+
+check("a gen: marker on a container-exit line is registered (pass 9, F1)", () => {
+  // The gen: check ran before the fence state update, so a marker on the
+  // exit line was missed and the block's content was scanned as prose.
+  const source = [
+    "> ```md",
+    "> ejemplo",
+    "<!-- gen:x -->",
+    "texto generado cerrado",
+    "<!-- /gen -->",
+    "El issue está cerrado.",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.length, 1, "only the prose claim after the gen: block");
+  equal(findings[0].line, 6, "the prose claim line");
+  equal(unclosed.length, 0, "the gen: block closed cleanly");
+});
+
+check("a table inside a blockquote opens (pass 9, F2)", () => {
+  // The raw-line pre-pass never matched a >-prefixed delimiter, so a quoted
+  // table never opened: its emoji body row was invisible (silent false
+  // negative) and its header was scanned as prose (false positive).
+  const body = ["> | Milestone | Estado |", "> |---|---|", "> | M7 | ✅ | done |"].join("\n");
+  const bodyResult = scan("docs/ROADMAP.md", body);
+  equal(bodyResult.findings.length, 1, "the quoted body row's emoji is seen");
+  equal(bodyResult.findings[0].line, 3, "the body row");
+  const header = ["> | Cerrado | Estado |", "> |---|---|"].join("\n");
+  equal(scan("docs/ROADMAP.md", header).findings.length, 0, "the quoted header is still skipped");
+  // control: the same table without the quote markers behaves identically
+  const plain = scan(
+    "docs/ROADMAP.md",
+    ["| Milestone | Estado |", "|---|---|", "| M7 | ✅ | done |"].join("\n"),
+  );
+  equal(plain.findings.length, 1, "the top-level table behaves the same");
+});
+
+check("a quote citation clears only its own paragraph (pass 9, F3)", () => {
+  // The pool walk crossed empty > lines, pooling the whole contiguous block;
+  // CommonMark renders an empty > line as the boundary between two <p>s.
+  const twoParagraphs = ["> See `docs/ROADMAP.md`", ">", "> El issue está cerrado."].join("\n");
+  const result = scan("docs/ROADMAP.md", twoParagraphs);
+  equal(result.findings.length, 1, "the other paragraph's citation does not clear");
+  equal(result.findings[0].line, 3, "the claim in the second paragraph");
+  // control: same paragraph still clears
+  const sameParagraph = ["> See `docs/ROADMAP.md`", "> El issue está cerrado."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", sameParagraph).findings.length,
+    0,
+    "same-paragraph citation still clears",
+  );
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

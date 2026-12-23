@@ -193,12 +193,24 @@ function hasProvenance(line, tracked) {
 }
 
 /** A `>` paragraph is one textual unit: a citation anywhere in it covers its
- *  lines, the way a sentence carries its own footnote. */
+ *  lines, the way a sentence carries its own footnote — PARAGRAPH scope, not
+ *  block scope (pass 9, F3): the walk stops at an empty `>` line, which
+ *  CommonMark renders as the boundary between two `<p>` elements, so a
+ *  citation in quoted paragraph A must not clear a bare claim in quoted
+ *  paragraph B. The old walk crossed empty `>` lines and pooled the whole
+ *  contiguous block. */
 function blockquoteCites(lines, index, tracked) {
+  const quoteContent = (line) => line.replace(/^(\s*>\s?)+/, "").trim();
   let start = index;
-  while (start > 0 && /^\s*>/.test(lines[start - 1])) start -= 1;
+  while (start > 0 && /^\s*>/.test(lines[start - 1]) && quoteContent(lines[start - 1]) !== "")
+    start -= 1;
   let end = index;
-  while (end + 1 < lines.length && /^\s*>/.test(lines[end + 1])) end += 1;
+  while (
+    end + 1 < lines.length &&
+    /^\s*>/.test(lines[end + 1]) &&
+    quoteContent(lines[end + 1]) !== ""
+  )
+    end += 1;
   // Pass 5, F3: citations inside a fenced example within the quote do not
   // clear the paragraph — track fences over the block (markers stripped) and
   // build the citation pool from prose lines only.
@@ -300,24 +312,34 @@ export function scanSurface(file, source, tracked) {
   // code opened a table on shape alone — a silent false negative). Cell
   // counting is a declared subset: unescaped pipes only, code spans not
   // modeled (measured at `e05e5a4`: zero malformed tables in the corpus).
+  // Pass 9, F2: the pre-pass sees CONTAINERS — `>` markers are stripped
+  // before the pipe/delimiter/cell tests (the old raw-line pass never opened
+  // a table inside a blockquote: its body rows stayed invisible and its
+  // header was scanned as prose). A table continues only inside the container
+  // it opened in (quoted lines continue a quoted table, top-level lines a
+  // top-level one) — declared subset, same shape as the fence tracking.
   const tableRow = new Array(lines.length).fill(false);
   const headerRow = new Array(lines.length).fill(false);
   let inTable = false;
+  let tableInQuote = false;
   for (let i = 0; i < lines.length; i++) {
-    const hasPipe = lines[i].includes("|");
+    const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
+    const quoted = stripped !== lines[i];
+    const hasPipe = stripped.includes("|");
     if (!inTable) {
-      const next = i + 1 < lines.length ? lines[i + 1] : "";
+      const next = i + 1 < lines.length ? lines[i + 1].replace(/^(\s*>\s?)+/, "") : "";
       if (
         hasPipe &&
         next.includes("|") &&
         DELIM.test(next) &&
-        countCells(lines[i]) === countCells(next)
+        countCells(stripped) === countCells(next)
       ) {
         inTable = true;
+        tableInQuote = quoted;
         tableRow[i] = true;
         headerRow[i] = true; // the row that opens the table IS the GFM header
       }
-    } else if (hasPipe) {
+    } else if (hasPipe && quoted === tableInQuote) {
       tableRow[i] = true;
     } else {
       inTable = false;
@@ -380,14 +402,42 @@ export function scanSurface(file, source, tracked) {
         ? [`${raw}${lines[i + 1]}`, `${raw} ${lines[i + 1]}`]
         : [raw];
 
-    // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
-    if (fence === null && GEN_OPEN.test(raw)) {
-      if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
-      genOpenAt = i + 1;
-    } else if (fence === null && GEN_CLOSE.test(raw)) {
-      genOpenAt = null;
-    }
-    inGen = genOpenAt !== null;
+    // Pass 9, F1: a container-exit line is a STRUCTURE line again — it must
+    // re-enter the same processing a fresh prose line gets (list stack,
+    // `gen:` markers, fence opening). The old fall-through skipped the
+    // fenceOpen check, so a fence opening exactly ON the exit line was never
+    // detected and the gate's fence state inverted vs CommonMark (bare claims
+    // after it passed silently, or real fence content was scanned as prose
+    // with a phantom unclosed); the `gen:` check ran before the state update,
+    // so a marker on the exit line was missed too. ONE home for the
+    // processing — returns true when the line opened a fence (caller
+    // continues), false when it is prose.
+    const structureLine = () => {
+      updateListStack(raw);
+      // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
+      if (fence === null && GEN_OPEN.test(raw)) {
+        if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
+        genOpenAt = i + 1;
+      } else if (fence === null && GEN_CLOSE.test(raw)) {
+        genOpenAt = null;
+      }
+      inGen = genOpenAt !== null;
+      if (fence === null) {
+        const opened = fenceOpen(quoteStripped);
+        if (opened !== null) {
+          fence = opened;
+          fenceOpenAt = i + 1;
+          fenceInQuote = inQuote;
+          // the innermost open item whose content column the opening line
+          // reaches — null for a top-level fence (pass 6, F2)
+          const openedIndent = indentOf(quoteStripped);
+          fenceListCol = null;
+          for (const col of listStack) if (col <= openedIndent) fenceListCol = col;
+          return true;
+        }
+      }
+      return false;
+    };
 
     // Pass 4, F5 + pass 6, F1/F2: fence tracking sees its CONTAINERS — a
     // fence closes only as its own container sees the line, and it ends when
@@ -414,38 +464,27 @@ export function scanSurface(file, source, tracked) {
     // opened either — same declared subset. Both are tracked in the
     // structural issue the body declares (Escalated: class:1).
     if (fence === null) {
-      updateListStack(raw);
-      const opened = fenceOpen(quoteStripped);
-      if (opened !== null) {
-        fence = opened;
-        fenceOpenAt = i + 1;
-        fenceInQuote = inQuote;
-        // the innermost open item whose content column the opening line
-        // reaches — null for a top-level fence (pass 6, F2)
-        const openedIndent = indentOf(quoteStripped);
-        fenceListCol = null;
-        for (const col of listStack) if (col <= openedIndent) fenceListCol = col;
-        continue;
-      }
+      if (structureLine()) continue;
     } else if (fenceInQuote && !inQuote) {
       fence = null;
       fenceOpenAt = null;
       fenceInQuote = false;
       fenceListCol = null;
-      updateListStack(raw);
-      // fall through: this line is prose again and is processed below
+      // fall through: this line is prose again — re-enter structure
+      // processing first (pass 9, F1), then the claim processing below
+      if (structureLine()) continue;
     } else if (
       fenceListCol !== null &&
       raw.trim() !== "" &&
       indentOf(quoteStripped) < fenceListCol
     ) {
       // list-container exit (pass 6, F2): the item — and the fence with it —
-      // ends here; this line is prose again and is processed below
+      // ends here; this line is prose again
       fence = null;
       fenceOpenAt = null;
       fenceInQuote = false;
       fenceListCol = null;
-      updateListStack(raw);
+      if (structureLine()) continue;
     } else {
       const seen = fenceInQuote ? quoteStripped : raw; // pass 6, F1
       // Pass 7, F2: this line is fence content or a close — never prose — so
