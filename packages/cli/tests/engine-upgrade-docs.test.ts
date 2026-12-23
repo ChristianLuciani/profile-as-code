@@ -12,8 +12,11 @@
  *
  * What is asserted, and what is deliberately not (#597 F5, where the first cut's
  * docstring claimed more than its regexes did):
- *   - every npm-global form carrying a TAG (`@latest`) must BE the constant, so a
- *     second spelling (`npm install -g …`) cannot join it silently;
+ *   - every npm-global form carrying the `@latest` dist-tag must BE the
+ *     constant, so a second spelling (`npm install -g …`) cannot join it
+ *     silently (pass 4, F4: other dist-tags — `@next`, `@beta` — are NOT
+ *     modeled by these regexes; declared residual, the corpus carries only
+ *     `@latest` today, measured at `4dc9e1f`);
  *   - no npm-global form may pin a CONCRETE version (`@0.5.0`): that is the shape
  *     that goes stale between releases, and it has no business in a guide;
  *   - the same command WITHOUT a tag (`npm i -g @profile-as-code/cli`) is the

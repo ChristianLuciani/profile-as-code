@@ -39,7 +39,11 @@
  *   - an exempt artifact (`robots`) needs no surface token (`pass-exempt`);
  *   - a workspace with no `packages/cli` skips instead of inventing a rule
  *     (`pass-no-cli`), while a CLI package whose commands directory cannot be
- *     read is an explicit `E-COMMAND-SET`, never a silent pass (`fail-unreadable`).
+ *     read is an explicit `E-COMMAND-SET`, never a silent pass (`fail-unreadable`);
+ *   - a malformed argument is a usage error — exit 1 with the message on
+ *     stderr, never a silent pass and never an uncaught exception
+ *     (`fail-arg-unknown`, `fail-arg-root-missing`, `fail-arg-root-flag`,
+ *     pass 4 F3: the refusal paths the list-level cases never exercised).
  *
  * The last case runs the gate against THIS repository, so an accidental
  * exemption or a broken extractor cannot pass in a temp directory while the real
@@ -416,6 +420,37 @@ test("fail-unreadable", () => {
   });
 });
 
+test("fail-arg-unknown", () => {
+  // Pass 4, F3: parseArgs' refusal paths were never exercised — a malformed
+  // argument is a usage error (exit 1, message on stderr), never a silent pass
+  // and never an uncaught exception. No fixture needed: parsing fails first.
+  const run = spawnSync(process.execPath, [CHECK, "--bogus"], { encoding: "utf8" });
+  assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
+  assert(
+    `${run.stderr}`.includes("E-COMMAND-SET: unknown argument"),
+    `expected the usage error: ${run.stderr}`,
+  );
+});
+
+test("fail-arg-root-missing", () => {
+  const run = spawnSync(process.execPath, [CHECK, "--root"], { encoding: "utf8" });
+  assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
+  assert(
+    `${run.stderr}`.includes("E-COMMAND-SET: --root needs a value"),
+    `expected the usage error: ${run.stderr}`,
+  );
+});
+
+test("fail-arg-root-flag", () => {
+  // `--root` followed by another flag must not swallow the flag as its value.
+  const run = spawnSync(process.execPath, [CHECK, "--root", "--bogus"], { encoding: "utf8" });
+  assert(run.status === 1, `CLI exited ${run.status}, expected 1`);
+  assert(
+    `${run.stderr}`.includes("E-COMMAND-SET: --root needs a value"),
+    `expected the usage error: ${run.stderr}`,
+  );
+});
+
 test("production corpus", () => {
   const violations = commandSetViolations(REPO_ROOT);
   assert(violations.length === 0, `this repo violates its own rule: ${violations.join(" ")}`);
@@ -425,4 +460,7 @@ if (failed > 0) {
   console.error(`command-set self-test: FAIL — ${failed} case(s)`);
   process.exit(1);
 }
-console.log(`command-set self-test: PASS — ${cases} case(s) + the production corpus`);
+// Pass 4, F1: the last test() call IS the production corpus, so `cases`
+// already counts it — print the fixture cases and the corpus separately
+// instead of double-counting (the ok lines must not read as "N + 1").
+console.log(`command-set self-test: PASS — ${cases - 1} case(s) + the production corpus`);

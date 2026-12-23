@@ -40,7 +40,8 @@
  *            command that shares its prefix.
  *        Prose is out of scope by construction: `which -a pasco  # every pasco
  *        on PATH` is not an invocation, and the extractor never sees it
- *        (measured: the three surfaces today yield 22 distinct verbs, all
+ *        (measured as_of `4dc9e1f`: the three surfaces yield 23 distinct
+ *        verbs — `release plan` joined with this PR's README span — all
  *        shipped, so the rule ships with an empty exception list).
  *
  *   Declared residual (pass 2, F2): R1 and R2 do NOT see the same tokens. R1
@@ -61,9 +62,12 @@
  * three surfaces, so neither can be satisfied by editing the other's extent.
  *
  * Zero dependencies, `node >=22` — runs on a fresh checkout before any install.
- * An unreadable surface, an unreadable commands directory and a malformed
- * argument are all violations (`E-COMMAND-SET` / `E-COMMAND-SET-UNKNOWN`), never
- * a silent pass and never an exception the caller has to know how to catch.
+ * An unreadable surface or commands directory is a violation in the list
+ * (`E-COMMAND-SET`); a malformed argument is a usage error — `main()` catches
+ * the `GateError`, prints the message to stderr and exits 1 (pass 4, F3: the
+ * old header called it a list violation; it is fail-closed but a different
+ * shape, and usage errors exit 1, not the conventional 2). Never a silent
+ * pass and never an exception the caller has to know how to catch.
  *
  * Usage: node scripts/command-set/check.mjs [--root <dir>]
  */
