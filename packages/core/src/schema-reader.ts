@@ -294,10 +294,18 @@ function ownFlavorMarker(node: SchemaNode): readonly Flavor[] | null {
 // ---------------------------------------------------------------------------
 
 /** Shallow type label of a node (used inside `array<…>` and `oneOf(…)`). */
+/** The keyword a node's content alternatives are declared with — the label
+ *  must say what the schema says (`oneOf` asserts exactly-one; `anyOf` does
+ *  not). */
+function alternativesKeyword(node: SchemaNode): "oneOf" | "anyOf" {
+  const resolved = resolve(node);
+  return Array.isArray(resolved.oneOf) ? "oneOf" : "anyOf";
+}
+
 function shallowType(node: SchemaNode): string {
   const resolved = resolve(node);
   if (resolved.const !== undefined) return typeof resolved.const;
-  if (hasContentAlternatives(resolved)) return "oneOf";
+  if (hasContentAlternatives(resolved)) return alternativesKeyword(resolved);
   if (isLangMapList(resolved)) return "langMapList";
   if (isLangMap(resolved)) return "langMap";
   const type = resolved.type;
@@ -318,7 +326,7 @@ function renderType(node: SchemaNode): string {
     const inner = [...new Set(contentAlternatives(resolved).map((alt) => shallowType(alt)))].join(
       " | ",
     );
-    return `oneOf(${inner})`;
+    return `${alternativesKeyword(resolved)}(${inner})`;
   }
   if (isLangMapList(resolved)) return "langMapList";
   if (isLangMap(resolved)) return "langMap";
@@ -358,7 +366,13 @@ function extractEnum(node: SchemaNode): readonly string[] | null {
 
 /** The limits of a node. A langMap row carries its VALUE schema's limits
  *  (what a reader asks: "how long can a definition value be"); a map row
- *  carries none (the value schema is reachable by scoping into a key). */
+ *  carries none (the value schema is reachable by scoping into a key).
+ *  Declared scope: the block projects exactly
+ *  minLength/maxLength/minItems/maxItems/pattern/format. Numeric
+ *  minimum/maximum, minProperties, uniqueItems and limits living inside
+ *  oneOf/anyOf alternatives are NOT projected (the example still respects
+ *  them) — declared in the SPEC §7 row and the command help so two readers
+ *  cannot disagree about what an all-null block means. */
 function extractLimits(node: SchemaNode): ContractLimits {
   const resolved = resolve(node);
   const source = isLangMap(resolved)
@@ -718,9 +732,13 @@ function walk(path: string): WalkStep | null {
   return current;
 }
 
-/** Every resolvable dot path, in schema order (maps with a pattern key space
- *  contribute their own path only — their keys are infinite). Used for the
- *  nearest-path suggestion and pinned by the parity test. */
+/** Every ENUMERABLE dot path, in schema order. Declared limit:
+ *  a map whose keys are constrained by a propertyNames PATTERN
+ *  contributes its own path only — its keys are infinite — so the keys of maps
+ *  nested under it (e.g. the platform keys of `deployments.identity`, whose
+ *  value is the enum-keyed `deploymentSurfaces`) RESOLVE by query through
+ *  `readContract` but are NOT enumerated here, and the nearest-path suggestion
+ *  cannot name them. Used for the suggestion and pinned by the parity test. */
 export function contractPaths(): string[] {
   const paths: string[] = [];
   const visit = (node: SchemaNode, prefix: string, depth: number): void => {

@@ -383,8 +383,9 @@ mkdirSync(OUT_DIR, { recursive: true });
  *  like the Zod above. Never hand-edit: regenerate with `pnpm gen:zod`. */
 const RAW_SCHEMA_BLOCK = `
 /* ---------------------------------------------------------------------------
- * The raw contract (issue #568, D19) — generated from schema/profile.schema.json,
- * byte-identical to the file (parsed and re-serialized; key order preserved).
+ * The raw contract (issue #568, D19) — generated from schema/profile.schema.json.
+ * Deep-equal to the file (parsed and re-serialized: same data, key order
+ * preserved; NOT byte-identical — whitespace and inline-array layout differ).
  * \`pasco contract\` reads the contract offline from this copy. Never hand-edit:
  * regenerate with \`pnpm gen:zod\`.
  * ------------------------------------------------------------------------- */

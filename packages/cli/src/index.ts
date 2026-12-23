@@ -394,6 +394,11 @@ Bare pasco contract prints one row per root property:
   type · required/optional · flavor applicability · enum values (when an
   enum) · limits (minLength/maxLength/minItems/maxItems/pattern/format) ·
   one minimal valid example.
+The limits block projects exactly those six kinds: numeric
+minimum/maximum, minProperties, uniqueItems and limits living inside
+oneOf/anyOf alternatives are NOT projected (the example still respects
+them) — an all-null limits block means none of the six is declared on
+the node, not that the node is unconstrained.
 
 <dot.path> scopes to a field or subtree:
   pasco contract identity.links          the links array + its item fields
@@ -401,7 +406,8 @@ Bare pasco contract prints one row per root property:
   pasco contract identity.definition     the langMap + its per-lang value rows
   pasco contract identity.definition.en  a lang key resolves to the value schema
 Map keys constrained by propertyNames resolve when the key satisfies the
-declared enum or pattern (active.github-readme). oneOf/anyOf nodes descend
+declared enum or pattern (deployments.identity); a map WITHOUT propertyNames
+(active) accepts any key. oneOf/anyOf nodes descend
 into their first alternative — the one the example is built from.
 
 Flavor applicability is derived from the schema's own narration: a leading

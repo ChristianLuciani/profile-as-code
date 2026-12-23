@@ -118,10 +118,11 @@ export {
   PLATFORM_ICONS,
   PLATFORM_KINDS,
 } from "./generated/platforms.gen.js";
-/** The profile-contract version this build validates — generated from the schema
- *  `$id` (D3, issue #348); `pasco doctor` reports it. */
-/** The raw contract bytes this build was generated from — generated into the
- *  same module (issue #568, D19); the schema reader projects them offline. */
+/** The profile-contract version this build validates (`PROFILE_SCHEMA_VERSION`,
+ *  generated from the schema `$id` — D3, issue #348; `pasco doctor` reports it)
+ *  and the raw contract bytes this build was generated from
+ *  (`PROFILE_SCHEMA_RAW` — issue #568, D19; the schema reader projects them
+ *  offline, and the published package ships no `schema/` directory). */
 export { PROFILE_SCHEMA_RAW, PROFILE_SCHEMA_VERSION } from "./generated/schema.zod.js";
 /** The GEO index's basis version + the report (SPEC §8, #433): a consumer that
  *  quotes `score` compares `basis`, and `measured: false` says it was not

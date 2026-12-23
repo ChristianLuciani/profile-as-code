@@ -235,6 +235,15 @@ describe("examples — minimal, valid, deterministic", () => {
     expect(readContract()).toEqual(readContract());
   });
 
+  it("labels content alternatives with the keyword the schema declares", () => {
+    // `oneOf` asserts exactly-one; `anyOf` does not — the label must not
+    // upgrade an anyOf site to oneOf semantics. Pinned so a regression fails
+    // here instead of mis-teaching every reader of the type column.
+    expect(readContract("experience.role").node?.type).toMatch(/^anyOf\(/);
+    expect(readContract("experience.end").node?.type).toMatch(/^anyOf\(/);
+    expect(readContract("checks.value").node?.type).toMatch(/^oneOf\(/);
+  });
+
   it("derives enum examples from the first enum value", () => {
     expect(readContract("flavor").node?.example).toBe("person");
     expect(readContract("identity.links.role").node?.example).toBe("identity");
