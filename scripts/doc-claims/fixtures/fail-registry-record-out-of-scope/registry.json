@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [],
+  "records": [
+    {
+      "path": "CHANGELOG.md",
+      "reason": "fixture: already out of scope by class",
+      "trigger": "fixture"
+    }
+  ]
+}

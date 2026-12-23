@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "contains": ["doc-claims: PASS", "W-REGISTRY-UNUSED"],
+  "warnings": 1,
+  "tree_files": 2
+}

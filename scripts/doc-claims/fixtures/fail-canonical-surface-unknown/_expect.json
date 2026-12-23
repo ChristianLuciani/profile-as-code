@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "contains": ["E-REGISTRY-INVALID", "not a live document"],
+  "tree_files": 2
+}
