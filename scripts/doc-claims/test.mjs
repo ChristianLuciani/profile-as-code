@@ -63,7 +63,13 @@
  * repository; `voidPassCase` pins the two enumeration holes a review found
  * (pass 3, F3/F4): an untracked tree INSIDE a repository must not pass in
  * void on an empty index, and a tracked dotfile must be excluded on both
- * paths.
+ * paths. `symlinkCycleCase` pins the walk's visited-realpath guard (pass 4,
+ * F3): a `docs/loop -> ..` cycle must terminate and add no document.
+ * `driftGuardCase` pins the corpus agreement with `scripts/link-check`
+ * (pass 4, F1): it imports link-check's exported `listMarkdown` and asserts
+ * both gates enumerate the same corpus — minus the dated classes — on this
+ * repository, on BOTH enumerations, so a future scope edit in either gate
+ * fails here instead of drifting silently.
  *
  * Zero dependencies, `node scripts/doc-claims/test.mjs`.
  */
@@ -75,13 +81,15 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { check } from "./check.mjs";
+import { listMarkdown } from "../link-check/check.mjs";
+import { check, corpus, isDatedRecord } from "./check.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(here, "fixtures");
@@ -327,6 +335,111 @@ function voidPassCase() {
 voidPassCase();
 
 /**
+ * The symlink-cycle pin (PR #595 review pass 4, F3). The walk follows symlinked
+ * directories on purpose and guards the recursion with a visited set of
+ * realpaths; without it a cycle re-entered the same directory until the kernel
+ * refused the path (ELOOP) or the stack blew — the header promises the guard,
+ * so the self-test must prove it. The pin copies the clean fixture, walks it
+ * once as the baseline, then adds `docs/loop -> ..` (entering it re-reaches the
+ * root, already visited) and walks again: the run must terminate with the SAME
+ * output — the cycle adds no document and no error.
+ */
+function symlinkCycleCase() {
+  const source = path.join(fixturesDir, "pass-clean");
+  const copy = mkdtempSync(path.join(tmpdir(), "doc-claims-cycle-"));
+  const run = (args) => {
+    const result = spawnSync(process.execPath, [checkPath, "--root", copy, ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+    });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+  const problems = [];
+  try {
+    cpSync(path.join(source, "tree"), copy, { recursive: true });
+    const registryPath = path.join(copy, "registry.json");
+    cpSync(path.join(source, "registry.json"), registryPath);
+    const baseline = run(["--registry", registryPath, "--walk"]);
+    if (baseline.status !== 0) {
+      problems.push(`cycle-free baseline exited ${baseline.status}, expected 0`);
+    }
+    symlinkSync("..", path.join(copy, "docs", "loop"), "dir");
+    const cycled = run(["--registry", registryPath, "--walk"]);
+    if (cycled.status !== baseline.status) {
+      problems.push(
+        `cycle run exited ${cycled.status} != baseline ${baseline.status} — the visited set must terminate the walk, not ELOOP or overflow`,
+      );
+    }
+    if (cycled.output !== baseline.output) {
+      problems.push(
+        `cycle run reported a different corpus than the cycle-free tree:\n${cycled.output.trimEnd()}\n--- baseline ---\n${baseline.output.trimEnd()}`,
+      );
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL symlink-cycle pin: ${problems.join("; ")}`);
+  } else {
+    console.log(
+      "ok   symlink-cycle pin (visited realpath set terminates the walk; cycle adds nothing)",
+    );
+  }
+}
+
+symlinkCycleCase();
+
+/**
+ * The drift guard (PR #595 review pass 4, F1). This gate's corpus mirrors
+ * `scripts/link-check`'s scope minus the dated-record classes, and a mirror
+ * kept only by prose drifts silently — the two walkers already diverged once
+ * on symlinked files. The guard imports link-check's REAL exported
+ * `listMarkdown` and asserts the two gates enumerate the SAME corpus on this
+ * repository, on BOTH enumerations (git index and filesystem walk), minus the
+ * dated classes: any future edit to either gate's scope, visibility or walk
+ * that makes them disagree fails here.
+ */
+function driftGuardCase() {
+  const root = path.resolve(here, "..", "..");
+  const rel = (file) => path.relative(root, file).split(path.sep).join("/");
+  const problems = [];
+  for (const [label, linkOptions, walk] of [
+    ["git index", {}, false],
+    ["filesystem walk", { source: "worktree" }, true],
+  ]) {
+    let linkCorpus;
+    let ownCorpus;
+    try {
+      linkCorpus = listMarkdown(root, linkOptions)
+        .map(rel)
+        .filter((entry) => !isDatedRecord(entry))
+        .sort();
+      ownCorpus = corpus(root, walk);
+    } catch (error) {
+      problems.push(`${label}: enumeration threw: ${error.message}`);
+      continue;
+    }
+    const onlyLink = linkCorpus.filter((entry) => !ownCorpus.includes(entry));
+    const onlyOwn = ownCorpus.filter((entry) => !linkCorpus.includes(entry));
+    if (onlyLink.length > 0 || onlyOwn.length > 0) {
+      problems.push(
+        `${label}: corpora disagree — only in link-check: ${JSON.stringify(onlyLink)} · only in doc-claims: ${JSON.stringify(onlyOwn)}`,
+      );
+    }
+  }
+  if (problems.length > 0) {
+    failed += 1;
+    console.error(`FAIL drift guard: ${problems.join("; ")}`);
+  } else {
+    console.log("ok   drift guard (corpus == link-check minus dated classes, both enumerations)");
+  }
+}
+
+driftGuardCase();
+
+/**
  * The production case: the no-`--root` run reads the git INDEX and the
  * committed `registry.json`.
  */
@@ -359,4 +472,6 @@ if (failed > 0) {
   console.error(`doc-claims self-test: FAIL — ${failed} case(s)`);
   process.exit(1);
 }
-console.log(`doc-claims self-test: PASS (${cases.length} fixture(s) + production corpus)`);
+console.log(
+  `doc-claims self-test: PASS (${cases.length} fixture(s) + fallback/void-pass/symlink-cycle/drift-guard pins + production corpus)`,
+);

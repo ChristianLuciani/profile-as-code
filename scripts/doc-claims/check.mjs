@@ -88,7 +88,10 @@
  * the walk is also the fallback when there is no index to read OR the index
  * answers an empty list (an empty enumeration verifies nothing — PR #595 review
  * pass 3, F3). Hidden segments are filtered on BOTH paths, so the two
- * enumerations and `scripts/link-check` agree on the corpus (pass 3, F4). A
+ * enumerations and `scripts/link-check` agree on the corpus (pass 3, F4); that
+ * agreement with link-check is pinned mechanically by the self-test's drift
+ * guard, which imports its exported `listMarkdown` and compares the two corpora
+ * on both enumerations (pass 4, F1). A
  * fixture tree is untracked until the commit that lands it, so an index read
  * there would verify NOTHING and pass in void (the ghost fixture
  * `scripts/agnostic-check/test.mjs` guards against) — the self-test therefore
@@ -123,9 +126,13 @@ const RULES = {
 const CLAIM_PACKAGE = "@profile-as-code/cli";
 
 /**
- * The live-document corpus, identical in extent to `scripts/link-check` SCOPE
- * (#149): the two gates must agree on what "a live document" is, or a surface
- * one of them enforces reads as out of scope to the other.
+ * The live-document corpus, mirroring `scripts/link-check` SCOPE (#149): the
+ * two gates must agree on what "a live document" is, or a surface one of them
+ * enforces reads as out of scope to the other. The agreement is pinned
+ * mechanically, not by this prose — the self-test's drift guard imports
+ * link-check's exported `listMarkdown` and asserts both gates enumerate the
+ * same corpus, minus the dated classes below, on BOTH enumerations
+ * (PR #595 review pass 4, F1).
  */
 const SCOPE = [
   /^[^/]+\.md$/, // root: README, CONTRIBUTING, AGENTS, GOVERNANCE, SECURITY, CODE_OF_CONDUCT, CHANGELOG
@@ -137,13 +144,10 @@ const SCOPE = [
   /^packages\/renderers\/[^/]+\/README\.md$/,
 ];
 
-/** AGENTS rule 8 dated records: out of scope by class, never by silence.
- *  Exactly the two classes the contract declares (AGENTS.md rule 9, docs/ci-cd.md
- *  §CI): `CHANGELOG.md` and `docs/research/`. `docs/build/` is deliberately NOT
- *  here — the repo's contract assigns the dated build-session records to the
- *  per-FILE instrument ("one FILE at a time so a new file cannot inherit an old
- *  exemption", docs/ci-cd.md §CI), which inside this gate is a `records` entry
- *  with reason + trigger (PR #595 review pass 3, F1). */
+/** The dated-record classes, out of scope by class — the declaration lives in
+ *  ONE home, the header above (which classes the contract names, and why
+ *  `docs/build/` is per-FILE, never by class); this const only lists the
+ *  patterns (PR #595 review pass 4, F4). */
 const DATED_RECORD = [/^CHANGELOG\.md$/, /^docs\/research\//];
 
 /** Directories never descended into: VCS, installs, build output, worktrees. */
@@ -416,7 +420,8 @@ function walkMarkdown(dir, root, acc = [], visited = new Set()) {
 }
 
 const inScope = (rel) => SCOPE.some((pattern) => pattern.test(rel));
-const isDatedRecord = (rel) => DATED_RECORD.some((pattern) => pattern.test(rel));
+/** Exported for the self-test's drift guard (PR #595 review pass 4, F1). */
+export const isDatedRecord = (rel) => DATED_RECORD.some((pattern) => pattern.test(rel));
 
 /**
  * A path whose every segment is non-hidden and outside the skipped dirs —
@@ -437,8 +442,12 @@ const isVisible = (rel) =>
  * An EMPTY index enumeration verifies nothing, so it is treated as no index
  * and the walk answers instead (PR #595 review pass 3, F3: `[] ?? walk` read
  * the empty list as present and passed in void).
+ *
+ * Exported for the self-test's drift guard (PR #595 review pass 4, F1), which
+ * compares this corpus against `scripts/link-check`'s exported `listMarkdown`
+ * on this repository, on both enumerations.
  */
-function corpus(root, walk) {
+export function corpus(root, walk) {
   const enumerated = walk ? null : trackedMarkdown(root);
   const files =
     enumerated !== null && enumerated.length > 0 ? enumerated : walkMarkdown(root, root);

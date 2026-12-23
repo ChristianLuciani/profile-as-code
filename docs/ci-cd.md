@@ -136,8 +136,11 @@ One job, **`ci`**, required on every PR and push to `main`:
    said so out loud — the same defect shipped twice, #505 and #531). The site
    barrier cannot close it: that gate reads the surfaces the PAGE publishes,
    from a released commit, with the workspace installed and built. This one reads
-   EVERY live document — the `scripts/link-check` corpus, so the two agree on
-   what a live document is — and asserts two rules: a canonical claim
+   every live document in the `scripts/link-check` scope, MINUS the dated-record
+   classes declared below — the self-test's drift guard imports link-check's
+   exported `listMarkdown` and asserts the two gates enumerate the same corpus
+   on both enumerations, so the agreement is pinned mechanically, not by prose —
+   and asserts two rules: a canonical claim
    `@profile-as-code/<pkg>@X.Y.Z` must match the manifest it names
    (`E-DOC-CLAIM-STALE`), and a claim naming a package no manifest declares fails
    closed (`E-DOC-CLAIM-UNKNOWN`, because a claim nobody can resolve is a claim
@@ -165,7 +168,9 @@ One job, **`ci`**, required on every PR and push to `main`:
    copies, and the README's tree diagram is the fence the defect actually lived
    in. Zero deps, no install — before `pnpm install`; the fixture self-test
    proves every refusal first, runs one tree through the NO-INDEX fallback (the
-   enumeration a review caught skipping the class filter, #595 F2), and closes
+   enumeration a review caught skipping the class filter, #595 F2), pins a
+   symlink cycle and the corpus agreement with `scripts/link-check` (drift
+   guard, pass 4 F1/F3), and closes
    with the git-index enumeration against this repository.
 3. **TypeScript workspace** — steps activate automatically once `package.json` lands
    (M1 core), in this order: **dependency gate** (`scripts/dep-gate`, issue #98 —
