@@ -959,6 +959,57 @@ check("a quote citation clears only its own paragraph (pass 9, F3)", () => {
   );
 });
 
+check("the wrap join tests only the span that crosses the boundary (pass 10, F1)", () => {
+  // Parity of backtick counts alone let a citation living entirely in the
+  // line BELOW clear the claim above (rule 10 allows the line itself or the
+  // one above). The join now tests the crossing span only: the claim line's
+  // last backtick run through the next line's FIRST run.
+  const below = ["El issue está cerrado `", "ver `docs/ROADMAP.md` y `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", below).findings.length,
+    1,
+    "a citation entirely below does not clear",
+  );
+  const belowSpan = ["El issue está cerrado `", "ver `x` #123 `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", belowSpan).findings.length,
+    1,
+    "a citation inside a below-only span does not clear",
+  );
+  const indented = ["El issue está cerrado `", "    ver `docs/ROADMAP.md` `"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", indented).findings.length,
+    1,
+    "an indented code block below is a block boundary",
+  );
+  // controls: a legal wrap crossing the boundary still clears (both join variants)
+  const legal = ["El issue está cerrado. Ver `docs/", "ROADMAP.md` y sigue."].join("\n");
+  equal(scan("docs/ROADMAP.md", legal).findings.length, 0, "legal wrap still clears");
+  const legalCmd = ["Run `pasco", "doctor` — 3 checks pendientes."].join("\n");
+  equal(scan("docs/ROADMAP.md", legalCmd).findings.length, 0, "legal command wrap still clears");
+});
+
+check("--root with an empty value is refused (pass 10, F3)", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "state-claims-emptyroot-"));
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [path.join(here, "check.mjs"), "--root", "", "--check"],
+      {
+        cwd: dir,
+        encoding: "utf8",
+      },
+    );
+    equal(result.status, 1, "empty --root value exits 1");
+    assert(
+      `${result.stdout}${result.stderr}`.includes("E-GATE"),
+      `E-GATE for empty --root: ${result.stdout}${result.stderr}`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

@@ -115,8 +115,12 @@ per-user private repo (`profile-data`), scaffolded from the template
     attached to both lines and the wrapped token breaks, so the citation does not
     clear); a table header row is not a claim; the enforced vocabulary
     is the corpus's Spanish status prose plus the ✅/⚠️/🚧 emoji plus the
-    command-reading form (`npm view … →`) (❌ is declared
-    absent pending the comparison-table decision) — English status words are not
+    command-reading form (`npm view … →`) — **declared blind spots** (pass 10,
+    F2): ⏳/✗/❌ are not enforced, nor are status stems outside the enforced
+    ones (e.g. «deferida», «no empezado»); every live ⏳/✗ row in ROADMAP
+    clears legally by its own citations today, so the gap is a future-row risk
+    (❌ was already declared absent pending the comparison-table decision) —
+    English status words are not
     enforced, and widening the vocabulary is a decision, not a default. The gate
     is `node scripts/state-claims/check.mjs --check` (CI); `--report` prints what
     the rest of the corpus still owes.

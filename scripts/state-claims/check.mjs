@@ -64,10 +64,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *
  * Declared limits, not hidden:
  *   - the lexical class is Spanish (the corpus's status prose is Spanish) plus
- *     the emoji the docs actually use: a claim phrased in English without an
- *     emoji passes. Widening the vocabulary is a decision, not a default
- *     (pass 3 F2 removed the two English patterns that contradicted this
- *     declaration and flagged legitimate dated citations);
+ *     the ✅/⚠️/🚧 emoji and the command-reading form: a claim phrased in
+ *     English without an enforced emoji passes. Declared blind spots (pass 10,
+ *     F2 — the old "the emoji the docs actually use" was false): ⏳/✗/❌ are
+ *     NOT enforced, and status stems outside the four STATUS_WORD stems
+ *     (e.g. «deferida», «no empezado») are NOT enforced either — measured at
+ *     `652719d`: ⏳ at docs/ROADMAP.md:20, ✗ at :15,16,20,21,23,24, and every
+ *     live row clears legally by its own citations today, so the gap is a
+ *     future-row risk, not a live miss. Widening the vocabulary is a
+ *     decision, not a default (pass 3 F2 removed the two English patterns
+ *     that contradicted this declaration and flagged legitimate dated
+ *     citations);
  *   - the emoji heuristic cannot yet tell a STATUS table from a COMPARISON
  *     table (a "✅ Native" feature cell reads like a status row) — the
  *     TOML-SUPPORT.md findings are comparison cells, and refining the
@@ -389,17 +396,32 @@ export function scanSurface(file, source, tracked) {
     const ticks = (raw.match(/`/g) ?? []).length;
     const nextStripped = i + 1 < lines.length ? lines[i + 1].replace(/^(\s*>\s?)+/, "") : "";
     const nextTicks = i + 1 < lines.length ? (lines[i + 1].match(/`/g) ?? []).length : 0;
-    // Pass 8, F4: the join requires the span to CLOSE within the pair — an
-    // even total backtick count. When the span never closes (odd total),
-    // CommonMark renders the backtick as literal and the citation on the
-    // line below is NOT a wrap of this line's span — rule 10 allows a
-    // citation on the line itself or the one immediately ABOVE, never below.
+    // Pass 10, F1: the join tests the SPAN THAT CROSSES THE BOUNDARY, not the
+    // whole joined string. Per CommonMark run-pairing the claim line's LAST
+    // backtick run pairs up with the next line's FIRST run — a citation
+    // between the next line's later runs lives entirely BELOW and must not
+    // clear the claim (rule 10 allows the line itself or the one above;
+    // parity of counts alone does not imply the citation is inside the
+    // crossing span — pass 8, F4 guarded only the never-closing case).
+    // Also refused: a next line that opens an indented code block (4+
+    // spaces) — a block boundary the fenceOpen-only guard never saw.
+    const lastTick = raw.lastIndexOf("`");
+    const firstTickNext = i + 1 < lines.length ? lines[i + 1].indexOf("`") : -1;
+    const crossingNoSpace =
+      lastTick >= 0 && firstTickNext >= 0
+        ? raw.slice(lastTick) + lines[i + 1].slice(0, firstTickNext + 1)
+        : "";
+    const crossingSpace =
+      lastTick >= 0 && firstTickNext >= 0
+        ? `${raw.slice(lastTick)} ${lines[i + 1].slice(0, firstTickNext + 1)}`
+        : "";
     const logical =
       ticks % 2 === 1 &&
       nextTicks % 2 === 1 &&
       i + 1 < lines.length &&
-      fenceOpen(nextStripped) === null
-        ? [`${raw}${lines[i + 1]}`, `${raw} ${lines[i + 1]}`]
+      fenceOpen(nextStripped) === null &&
+      indentOf(nextStripped) < 4
+        ? [raw, crossingNoSpace, crossingSpace]
         : [raw];
 
     // Pass 9, F1: a container-exit line is a STRUCTURE line again — it must
@@ -720,7 +742,12 @@ function parseArgs(argv) {
       const value = argv[index + 1];
       // PR #559 review F6: a missing value must not silently resolve to cwd,
       // and the next flag must not be consumed as the value.
-      if (value === undefined || value.startsWith("--")) {
+      // Pass 10, F3: the empty string is a missing value too —
+      // path.resolve("") is process.cwd(), so `--root ""` (an unset shell
+      // variable) would scan the cwd silently, the exact residual of the
+      // pass 6, F6 invariant ("a missing value must not silently resolve
+      // to cwd").
+      if (value === undefined || value === "" || value.startsWith("--")) {
         throw new GateError(
           "--root needs a value (usage: check.mjs [--check|--report] [--root DIR])",
         );
