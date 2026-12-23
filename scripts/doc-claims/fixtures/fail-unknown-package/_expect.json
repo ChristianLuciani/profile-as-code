@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "contains": ["E-DOC-CLAIM-UNKNOWN", "docs/GUIDE.md:1", "@profile-as-code/ghost"],
+  "tree_files": 2
+}

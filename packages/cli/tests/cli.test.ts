@@ -1548,6 +1548,7 @@ describe("published-surface boundary (#253/#254)", () => {
     "init",
     "validate",
     "doctor",
+    "contract",
     "build",
     "preview",
     "edit",

@@ -20,6 +20,7 @@ import { runAudit } from "./commands/audit.js";
 import { runBuild } from "./commands/build.js";
 import { runCheck } from "./commands/check.js";
 import { runCiteCheck } from "./commands/cite-check.js";
+import { runContract } from "./commands/contract.js";
 import { runDiff } from "./commands/diff.js";
 import { runDiscover } from "./commands/discover.js";
 import { runDoctor } from "./commands/doctor.js";
@@ -94,6 +95,12 @@ Commands:
           [--contract-delta]    what the schema minors BETWEEN the workspace contract
                                 floor and the installed one added, what it buys, and
                                 the rows still missing visibility (migration)
+  contract [<dot.path>] [--json] [read] The contract on screen, offline (D19, #568): per root
+                                property — type · required/optional · flavor applicability ·
+                                enum values · limits · one minimal valid example — derived
+                                from the schema, never hand-written. <dot.path> scopes to a
+                                field or subtree (identity.links, identity.definition); an
+                                unknown path is usage (exit 2) and names the nearest path
   migrate [--json]              [write] Schema v2.0 (D27): write \`visibility: public\` on rows that
                                 predate the private default; idempotent, comments and layout preserved
           [--facts-dir]         also rename the legacy content/ directory to facts/ (D30)
@@ -202,7 +209,8 @@ map disagrees with the registry (--file), or a refused write;
 cite-check: the input file cannot be read; log: an id collision, an integrity
 failure, or a file the append cannot preserve; sync: a missing facts dir or
 conversion errors) · 2 usage error (cite-check:
-malformed NDJSON, never a silent skip; log/achievements: an invalid input or a
+malformed NDJSON, never a silent skip; contract: an unknown dot path — the
+nearest existing path is named; log/achievements: an invalid input or a
 range whose since is after its until; sync: no direction flag
 (--to-yaml/--to-toml/--watch)). Drift warnings exit 0 (D12: facts warn,
 schema fails).
@@ -384,6 +392,55 @@ https://github.com/ChristianLuciani/profile-as-code/blob/main/schema/README.md
 A .pascorc "engine" requirement is enforced BEFORE the load: an installed engine
 older than the declared minimum fails with the installed version, the required
 version and the upgrade command (SPEC §7.6).`,
+  contract: `pasco contract [<dot.path>] [--json]
+The contract on screen, offline (SPEC §7, issue #568, epic #562): what the
+CLI's own contract says, with no network and no workspace read. Derived from
+the profile schema (D3) — never a hand-written table; a parity test fails
+when the projection and the schema disagree.
+
+Bare pasco contract prints one row per root property:
+  type · required/optional · flavor applicability · enum values (when an
+  enum) · limits (minLength/maxLength/minItems/maxItems/pattern/format) ·
+  one minimal valid example — valid against the full load gate (the schema
+  layer plus the engine's post-Zod checkers), so a row copied into a
+  workspace passes pasco validate; deeper scoped examples are
+  schema-derived fragments (pasco validate on the real workspace remains
+  the authority).
+The limits block projects exactly those six kinds: numeric
+minimum/maximum, minProperties, uniqueItems and limits living inside
+oneOf/anyOf alternatives are NOT projected (the example still respects
+them) — an all-null limits block means none of the six is declared on
+the node, not that the node is unconstrained.
+
+<dot.path> scopes to a field or subtree:
+  pasco contract identity.links          the links array + its item fields
+  pasco contract identity.links.url      auto-descends through the array items
+  pasco contract identity.definition     the langMap + its per-lang value rows
+  pasco contract identity.definition.en  a lang key resolves to the value schema
+Map keys constrained by propertyNames resolve when the key satisfies the
+declared enum or pattern (deployments.identity); a map WITHOUT propertyNames
+(active) accepts any key. oneOf/anyOf nodes descend
+into their first alternative — the one the example is built from.
+
+Flavor applicability is derived from the schema's own narration: a leading
+"vX.Y (additive, brand)" description tag marks a brand-only node, inherited
+by its children; JSON Schema has no flavor-conditional, so the tag is the
+machine-readable signal.
+
+--json emits the frozen payload inside the standard envelope:
+  { schemaVersion: "1", contract, path, node, properties: [{ path, type,
+    required, flavors, enum, limits: { minLength, maxLength, minItems,
+    maxItems, pattern, format }, example }] }
+node is the scoped node itself (null at root); properties are its children
+rows. Same data as the text mode, no prose.
+
+Exit: 0 ok · 2 usage — including an unknown path, which names the nearest
+existing path (unknown path "identity.link" — did you mean "identity.links"?).
+The suggestion searches the enumerated schema paths plus the typed path's
+resolving prefixes and their finite enum keys (deployments.identity.github-
+readmee → deployments.identity.github-readme); an open map key space (no
+propertyNames, or pattern keys) contributes only its resolving prefix.
+Offline and deterministic: no network, no clock, no workspace.`,
   doctor: `pasco doctor [--json] [--workspace <path>] [--contract-delta]
 Engine · schema · workspace on one line (SPEC §7.6, #348):
   engine    the installed pasco version
@@ -1060,6 +1117,30 @@ async function runMain(): Promise<number> {
         pascorc: readWorkspacePascorc(workspace),
         contractDelta: flags["contract-delta"] === true,
       });
+    }
+    case "contract": {
+      const { flags, positionals } = parseCommandFlags(rest);
+      if (flags.help === true) {
+        process.stdout.write(`${COMMAND_HELP.contract}\n`);
+        return EXIT.OK;
+      }
+      if (positionals.length > 1) {
+        throw new UsageError("usage: pasco contract [<dot.path>] [--json]");
+      }
+      // The command reads the CLI's OWN contract, not a workspace: --workspace
+      // would be a silently ignored argument, so it is refused (the export
+      // profile precedent for inapplicable flags).
+      if (flags.workspace !== undefined) {
+        throw new UsageError(
+          "usage: --workspace does not apply to pasco contract — it reads the CLI's own contract, not a workspace",
+        );
+      }
+      const path = positionals[0];
+      if (path !== undefined && path.trim() === "") {
+        throw new UsageError("usage: pasco contract [<dot.path>] [--json] — the path is empty");
+      }
+      setJsonMode(flags.json === true);
+      return runContract(path === undefined ? {} : { path });
     }
     case "migrate": {
       const { flags, positionals } = parseCommandFlags(rest, {
