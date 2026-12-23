@@ -1301,6 +1301,235 @@ check("every matching allowlist entry counts the suppression (pass 14, F4)", () 
   equal(entries[1].suppressed, 1, "second entry credited too");
 });
 
+check(
+  "a `>`-led line inside a top-level fence in a list item is literal content (pass 15, F1)",
+  () => {
+    // Reviewer probe P1a: the list-exit branch measured indentOf(quoteStripped)
+    // unconditionally, so a `>`-led line indented inside the item read 0 <
+    // fenceListCol and closed a TOP-LEVEL fence early — a false finding on the
+    // content line, the real close re-opening a phantom fence that swallowed
+    // the prose claim, and a phantom unclosed E-GATE. Pre-fix this probe gave
+    // findings=[4] + unclosed=[5:fence]; the fix measures the exit indent on
+    // the fence's own container view (raw for a top-level fence).
+    const source = [
+      "- item",
+      "  ```sh",
+      "  contenido",
+      "  > línea led con palabra cerrado",
+      "  ```",
+      "prosa con claim cerrado",
+    ].join("\n");
+    const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+    equal(findings.map((f) => f.line).join(","), "6", "only the prose claim is seen");
+    equal(unclosed.length, 0, "the real close closes; no phantom fence");
+    // same shape without a status word on the led line (reviewer probe P1b):
+    // pre-fix findings=[] + unclosed=[5:fence] — the real claim swallowed
+    // silently AND the document E-GATED.
+    const quiet = [
+      "- item",
+      "  ```sh",
+      "  contenido",
+      "  > línea led sin palabra de estado",
+      "  ```",
+      "prosa con claim cerrado",
+    ].join("\n");
+    const res = scan("docs/ROADMAP.md", quiet);
+    equal(res.findings.map((f) => f.line).join(","), "6", "the real claim is seen");
+    equal(res.unclosed.length, 0, "no phantom unclosed");
+    // control: a top-level fence NOT in a list keeps the pass-6 F1 rule — the
+    // `>`-led line is literal content and the prose claim after the close is seen.
+    const topLevel = ["```sh", "> línea led con cerrado", "```", "prosa con claim cerrado"].join(
+      "\n",
+    );
+    equal(
+      scan("docs/ROADMAP.md", topLevel)
+        .findings.map((f) => f.line)
+        .join(","),
+      "4",
+      "pass 6 F1 unchanged outside a list",
+    );
+  },
+);
+
+check("the quote citation pool reads the machine's fence marks (pass 15, F2)", () => {
+  // Reviewer probe P2: a quoted fence inside a quoted list item ends by
+  // item-exit on a close-shaped line, which re-opens a quote-level fence —
+  // the citation on line 5 is fence CONTENT per CommonMark. The old local
+  // walk in blockquoteCites had no container exits, treated the exit line as
+  // a plain close, and pooled the citation as prose, clearing the bare claim
+  // on line 7 (pre-fix findings=[] — a silent false negative against the
+  // pass-5 F3 invariant). The pool now reads the main loop's disposition
+  // marks (one home for fence state).
+  const source = [
+    "> - item",
+    ">   ```sh",
+    ">   contenido",
+    "> ```",
+    "> cita `docs/ROADMAP.md` aquí",
+    "> ```",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+  equal(findings.map((f) => f.line).join(","), "7", "the fence-content citation does not clear");
+  equal(unclosed.length, 0, "clean exit");
+  // Reviewer probe P2b (FP direction): the item-exit line is prose per
+  // CommonMark and carries the citation legally — pre-fix the local walk
+  // excluded it from the pool (findings=[6], a false positive); the marks
+  // pool it and the paragraph-scope rule clears the claim.
+  const fp = [
+    "> - item",
+    ">   ```sh",
+    ">   contenido",
+    "> salida con cita `docs/ROADMAP.md`",
+    "> otra línea de prosa quoted",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  equal(scan("docs/ROADMAP.md", fp).findings.length, 0, "the legal paragraph citation clears");
+  // control: a normally-closed quoted fence still excludes its content
+  // citations (pass 5, F3) — the marks agree with the old local walk here.
+  const control = [
+    "> ```sh",
+    "> cita `docs/ROADMAP.md` dentro del fence",
+    "> ```",
+    "> prosa con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", control)
+      .findings.map((f) => f.line)
+      .join(","),
+    "4",
+    "pass 5 F3 unchanged on normal shapes",
+  );
+});
+
+check(
+  "a gen: close marker registers inside a fence that opened within the region (pass 15, F3)",
+  () => {
+    // Reviewer probe P3: a fence opened inside gen: content swallowed the
+    // region's close marker (markers were counted only with fence===null), and
+    // inGen then silenced the prose claim on line 6 until a second top-level
+    // close — pre-fix findings=[8] with unclosed=[] (a silent false negative
+    // against the header's fail-closed invariant). The close marker is a
+    // line-level token and now registers while the region is open, even inside
+    // such a fence; GEN_OPEN still requires fence===null.
+    const source = [
+      "<!-- gen:demo -->",
+      "```sh",
+      "<!-- /gen -->",
+      "contenido del fence",
+      "```",
+      "prosa con claim cerrado",
+      "<!-- /gen -->",
+      "otra prosa con claim cerrado",
+    ].join("\n");
+    const { findings, unclosed } = scan("docs/ROADMAP.md", source);
+    equal(findings.map((f) => f.line).join(","), "6,8", "the prose claim after the fence is seen");
+    equal(unclosed.length, 0, "the second close is a stray no-op, not an unclosed block");
+    // control: a normal gen: block still hides its content.
+    const normal = [
+      "<!-- gen:demo -->",
+      "contenido generado con palabra cerrado",
+      "<!-- /gen -->",
+      "prosa con claim cerrado",
+    ].join("\n");
+    equal(
+      scan("docs/ROADMAP.md", normal)
+        .findings.map((f) => f.line)
+        .join(","),
+      "4",
+      "normal block unchanged",
+    );
+    // control: a prose-context fence SHOWING the markers opens no region
+    // (GEN_OPEN keeps its fence===null gate).
+    const show = [
+      "```markdown",
+      "<!-- gen:demo -->",
+      "<!-- /gen -->",
+      "```",
+      "prosa con claim cerrado",
+    ].join("\n");
+    equal(
+      scan("docs/ROADMAP.md", show)
+        .findings.map((f) => f.line)
+        .join(","),
+      "5",
+      "show-the-marker protected",
+    );
+    // control: an OPEN marker inside a fence while a region is open does not
+    // nest (no phantom unclosed for the outer region).
+    const asym = [
+      "<!-- gen:a -->",
+      "```sh",
+      "<!-- gen:b -->",
+      "```",
+      "<!-- /gen -->",
+      "prosa con claim cerrado",
+    ].join("\n");
+    const res = scan("docs/ROADMAP.md", asym);
+    equal(res.findings.map((f) => f.line).join(","), "6", "the region ends at the top-level close");
+    equal(res.unclosed.length, 0, "no nested open registered inside the fence");
+  },
+);
+
+check("provenance sees Markdown inline-link targets and path fragments (pass 15, F4)", () => {
+  // Reviewer probes: rule 10 declares "a path the commit carries" without
+  // restricting the token form, but the implementation saw only backticked
+  // tokens whose char class excluded `#` — a claim citing `[informe](docs/ROADMAP.md)`
+  // or `` `docs/ROADMAP.md#estado` `` was flagged although both name a
+  // tracked file the reader can open (pre-fix findings=[1] on both).
+  equal(
+    scan("docs/ROADMAP.md", "El hito está cerrado según [informe](docs/ROADMAP.md).").findings
+      .length,
+    0,
+    "an inline link to a tracked file clears",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El hito está cerrado según [estado](docs/ROADMAP.md#estado).").findings
+      .length,
+    0,
+    "a link with a fragment clears",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El hito está cerrado según `docs/ROADMAP.md#estado`.").findings.length,
+    0,
+    "a backticked path with a fragment clears",
+  );
+  // controls: membership still binds — an untracked target and an image
+  // embed (not a citation) clear nothing.
+  equal(
+    scan("docs/ROADMAP.md", "El hito está cerrado según [informe](docs/GONE.md).").findings.length,
+    1,
+    "an untracked link target is refused",
+  );
+  equal(
+    scan("docs/ROADMAP.md", "El hito está cerrado según ![informe](docs/ROADMAP.md).").findings
+      .length,
+    1,
+    "an image embed is not a citation",
+  );
+});
+
+check(
+  "the either-join wrap policy is bounded to single-backtick spans (pass 15, F5, declared)",
+  () => {
+    // Reviewer probe P5: a citation wrapped across lines inside a DOUBLE-
+    // backtick span (even tick parity) never joins and is refused — pre- and
+    // post-fix findings=[1]. Declared bound (class 2, contract form): the
+    // pass-3 F8 either-join policy applies to single-backtick spans; widening
+    // it to double-backtick spans is a decision (the join guards of passes
+    // 10/11/12 are parity-based), not a default. 0 live occurrences.
+    const wrapped = ["El hito está cerrado según ``docs/", "ROADMAP.md`` en el repo."].join("\n");
+    equal(
+      scan("docs/ROADMAP.md", wrapped).findings.length,
+      1,
+      "double-backtick wrap does not join (declared)",
+    );
+    // control: the single-backtick wrap joins and clears (pass 3, F8).
+    const single = ["El hito está cerrado según `docs/", "ROADMAP.md` en el repo."].join("\n");
+    equal(scan("docs/ROADMAP.md", single).findings.length, 0, "single-backtick wrap still joins");
+  },
+);
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

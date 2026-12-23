@@ -101,6 +101,34 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     markers, zero quoted pipe-led emoji lines in the corpus, so zero live
  *     occurrences of either residual). The structural home for the whole
  *     class is #602.
+ *   - container composition after pass 15 (F1–F3): the list-item exit indent
+ *     is measured on the fence's OWN container view (raw for a top-level
+ *     fence, quote-stripped for a quoted one), so a `>`-led line indented
+ *     inside the item is literal content of a top-level fence — pass 6 F1's
+ *     rule composed with pass 6 F2's item exit; a `gen:` region's CLOSE
+ *     marker registers while the region is open even inside a fence that
+ *     opened within it (OPEN still requires fence===null — a doc can SHOW an
+ *     opening marker inside a fenced example), so no fence composition
+ *     extends a region silently past its close; and blockquoteCites pools
+ *     citations from the main loop's per-line disposition marks — ONE home
+ *     for fence state, the old local re-derivation walk (which lacked the
+ *     container exits) is gone. Measured at `87c036d`: zero quoted list
+ *     lines, zero `>`-led lines inside the 18 indented fences, zero fences
+ *     inside the 4 `gen:` blocks — zero live occurrences of the fixed
+ *     compositions. The structural home for the whole class remains #602.
+ *   - provenance token forms, named precisely (pass 15, F4): a backticked
+ *     path token or a Markdown inline-link target (`[text](path)` — image
+ *     embeds `![alt](src)` are not citations), either carrying a fragment
+ *     (`path#anchor`; membership is checked on the path part), both checked
+ *     against the tracked set. Reference-style links and bare URLs are not
+ *     seen — widening is a decision. The `--report` output at `87c036d` is
+ *     byte-identical to the pass-9 baseline, so no live claim line carries
+ *     one of these forms today.
+ *   - the either-join wrap policy (pass 3, F8) is bounded to SINGLE-backtick
+ *     spans (pass 15, F5, declared bound): a citation wrapped across lines
+ *     inside a double-backtick span (even tick parity) does not join and is
+ *     refused — 0 live occurrences; widening the parity-based join guards of
+ *     passes 10/11/12 is a decision, not a default.
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
@@ -193,13 +221,27 @@ const PROVENANCE = [
  *  files. A bare word cites only a root-level tracked file (`README.md`).
  *  The leading dot is allowed (pass 4, F2): a tracked file under a
  *  dot-directory (`.github/workflows/ci.yml`) is a legal citation; membership
- *  still rejects `..` and every untracked token. */
-const PATH_TOKEN = /`([A-Za-z0-9_.][A-Za-z0-9_.\/-]*)`/g;
+ *  still rejects `..` and every untracked token. Pass 15, F4: the char class
+ *  admits `#` so a backticked path may carry a fragment
+ *  (`docs/ROADMAP.md#estado` names the same tracked file) — membership is
+ *  checked on the path part, and rule 10 declares "a path the commit
+ *  carries" without restricting the token form. */
+const PATH_TOKEN = /`([A-Za-z0-9_.][A-Za-z0-9_.\/#-]*)`/g;
+
+/** A Markdown inline-link target (`[text](path)`), membership-checked like a
+ *  backticked token (pass 15, F4): the inline link is Markdown's most
+ *  idiomatic pointer and rule 10 names no token form. Images are excluded
+ *  (the lookbehind refuses `![alt](src)` — an embed is not a citation), and
+ *  reference-style definitions (`[text]: path`) never match the `](` shape. */
+const MD_LINK_TOKEN = /(?<!!)\[[^\]]*\]\(([A-Za-z0-9_.][A-Za-z0-9_.\/-]*(?:#[A-Za-z0-9_.-]*)?)\)/g;
 
 function pathProvenance(token, tracked) {
-  const normalized = token.replace(/\/+$/, "");
-  if (tracked.has(token) || tracked.has(normalized)) return true;
-  if (!token.includes("/")) return false; // a bare word cites only a root-level tracked file
+  // Pass 15, F4: a fragment rides along — membership is checked on the path
+  // part, so `docs/ROADMAP.md#estado` cites the tracked file it names.
+  const pathPart = token.split("#")[0];
+  const normalized = pathPart.replace(/\/+$/, "");
+  if (tracked.has(pathPart) || tracked.has(normalized)) return true;
+  if (!pathPart.includes("/")) return false; // a bare word cites only a root-level tracked file
   const prefix = normalized + "/";
   for (const file of tracked) if (file.startsWith(prefix)) return true;
   return false;
@@ -208,6 +250,9 @@ function pathProvenance(token, tracked) {
 function hasProvenance(line, tracked) {
   if (PROVENANCE.some((pattern) => pattern.test(line))) return true;
   for (const match of line.matchAll(PATH_TOKEN)) {
+    if (pathProvenance(match[1], tracked)) return true;
+  }
+  for (const match of line.matchAll(MD_LINK_TOKEN)) {
     if (pathProvenance(match[1], tracked)) return true;
   }
   return false;
@@ -220,7 +265,7 @@ function hasProvenance(line, tracked) {
  *  citation in quoted paragraph A must not clear a bare claim in quoted
  *  paragraph B. The old walk crossed empty `>` lines and pooled the whole
  *  contiguous block. */
-function blockquoteCites(lines, index, tracked) {
+function blockquoteCites(lines, index, tracked, disposition) {
   const quoteContent = (line) => line.replace(/^(\s*>\s?)+/, "").trim();
   let start = index;
   while (start > 0 && /^\s*>/.test(lines[start - 1]) && quoteContent(lines[start - 1]) !== "")
@@ -233,40 +278,22 @@ function blockquoteCites(lines, index, tracked) {
   )
     end += 1;
   // Pass 5, F3: citations inside a fenced example within the quote do not
-  // clear the paragraph — track fences and build the citation pool from
-  // prose lines only. Pass 12, F3: the fence state at the paragraph start is
-  // CARRIED from the quote-block start, not reset — a quoted fence may open
-  // in an earlier paragraph and close in this one (an empty `>` line does
-  // not end a fence, per CommonMark and per the main loop), and the old
-  // local reset started mid-fence with fence=null, pooling fence CONTENT
-  // lines as prose (the pass-5 F3 defect resurrected by the paragraph
-  // boundary). Fence state may look back across the paragraph boundary;
-  // citation POOLING still stops at it (pass 9, F3).
-  let blockStart = start;
-  while (blockStart > 0 && /^\s*>/.test(lines[blockStart - 1])) blockStart -= 1;
-  let fence = null;
-  for (let i = blockStart; i < start; i++) {
-    const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
-    if (fence === null) {
-      const opened = fenceOpen(stripped);
-      if (opened !== null) fence = opened;
-    } else if (fenceClose(stripped, fence)) {
-      fence = null;
-    }
-  }
+  // clear the paragraph — the pool is built from prose lines only.
+  // Pass 15, F2: the pool reads the main loop's per-line DISPOSITION marks —
+  // ONE home for fence state. The old local walk re-derived fences without
+  // the container exits (quote exit, list-item exit) and without the pass-6
+  // F1 seen-line rule, so on a close-shaped container-exit line the two
+  // models diverged: a citation inside a fence entered the pool as prose and
+  // cleared a bare claim (silent false negative), and a legal citation on an
+  // item-exit line was excluded from the pool (false positive). The marks
+  // also carry the pass-12 F3 semantics for free — a fence that opened in an
+  // earlier paragraph marks this paragraph's lines as fence content, so the
+  // carried state needs no local look-back walk. Citation POOLING still
+  // stops at the paragraph boundary (pass 9, F3); the marks are global but
+  // only lines start..end are pooled.
   const pool = [];
   for (let i = start; i <= end; i++) {
-    const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
-    if (fence === null) {
-      const opened = fenceOpen(stripped);
-      if (opened !== null) {
-        fence = opened;
-        continue;
-      }
-      pool.push(lines[i]);
-    } else if (fenceClose(stripped, fence)) {
-      fence = null;
-    }
+    if (disposition[i] === "prose") pool.push(lines[i]);
   }
   const block = pool.join("\n");
   return ANCHOR.test(block) || hasProvenance(block, tracked);
@@ -399,6 +426,16 @@ export function scanSurface(file, source, tracked) {
   }
   const findings = [];
   const unclosed = [];
+  // Pass 15, F2: per-line disposition marks — the ONE home for "is this line
+  // fence content". The machine below records each line's disposition as it
+  // processes it ("prose" by default, "fenceOpen"/"fenceContent"/"fenceClose"
+  // otherwise), and blockquoteCites pools prose lines from these marks once
+  // the loop ends and every mark exists — the paragraph-scope check looks
+  // FORWARD past the claim line, so it cannot run mid-loop against a
+  // re-derived state. Claim lines are collected in `candidates` (line order)
+  // and resolved after the loop for the same reason.
+  const disposition = new Array(lines.length).fill("prose");
+  const candidates = [];
   let fence = null;
   let fenceOpenAt = null;
   let fenceInQuote = false;
@@ -429,6 +466,20 @@ export function scanSurface(file, source, tracked) {
     // not cross a fence boundary (pass 5, F4).
     const quoteStripped = raw.replace(/^(\s*>\s?)+/, "");
     const inQuote = quoteStripped !== raw;
+    // Pass 15, F3: a gen: region's CLOSE marker is a line-level token — it
+    // registers while the region is open EVEN INSIDE a fence that opened
+    // within the region. The old fence===null gate let such a fence swallow
+    // the close marker (structureLine is not called on fence-content lines),
+    // and inGen then silenced every later prose claim until a second
+    // top-level close — with no unclosed entry, a silent false negative
+    // against the header's fail-closed invariant. GEN_OPEN still requires
+    // fence === null (inside structureLine): a doc can SHOW an opening
+    // marker inside a fenced example without opening a region.
+    if (genOpenAt !== null && GEN_CLOSE.test(quoteStripped)) {
+      genOpenAt = null;
+      genInQuote = false;
+      inGen = false;
+    }
     // A markdown inline span may wrap: an unbalanced backtick count means the
     // citation continues below, so the logical line is the joined pair.
     // CommonMark renders the line ending inside a code span as a SPACE, but a
@@ -535,7 +586,10 @@ export function scanSurface(file, source, tracked) {
       // quoted line starts with `>`), so a fence inside a quoted item never
       // recorded its item's column and the item exit was invisible.
       updateListStack(quoteStripped);
-      // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
+      // `gen:` markers are counted outside fences only for OPENING (a doc can
+      // SHOW an opening marker inside a fenced example); a region's CLOSE
+      // marker registers while the region is open even inside a fence — see
+      // the pass-15 F3 check at the top of the loop.
       // Pass 12, F4: the marker is tested on the CONTAINER-STRIPPED line, like
       // the fence tracking — a quoted `gen:` marker registers its block (and a
       // quoted unclosed one fails closed) instead of its content being scanned
@@ -561,6 +615,7 @@ export function scanSurface(file, source, tracked) {
           const openedIndent = indentOf(quoteStripped);
           fenceListCol = null;
           for (const col of listStack) if (col <= openedIndent) fenceListCol = col;
+          disposition[i] = "fenceOpen"; // pass 15, F2
           return true;
         }
       }
@@ -604,7 +659,16 @@ export function scanSurface(file, source, tracked) {
     } else if (
       fenceListCol !== null &&
       raw.trim() !== "" &&
-      indentOf(quoteStripped) < fenceListCol
+      // Pass 15, F1: the exit indent is measured on the FENCE'S OWN
+      // CONTAINER VIEW — quote-stripped for a quoted fence, raw for a
+      // top-level one (mirroring the pass-6 F1 seen-line rule). The old
+      // unconditional quoteStripped measurement read 0 on a `>`-led line
+      // indented inside the item, so a TOP-LEVEL fence in a list item closed
+      // early on a line that is its literal content (CommonMark: the line
+      // continues the item and the `>` is literal inside the fence) — a false
+      // finding on the content, the real close re-opening a phantom fence
+      // that swallowed the following prose, and a phantom unclosed E-GATE.
+      indentOf(fenceInQuote ? quoteStripped : raw) < fenceListCol
     ) {
       // list-container exit (pass 6, F2): the item — and the fence with it —
       // ends here; this line is prose again
@@ -620,10 +684,13 @@ export function scanSurface(file, source, tracked) {
       // a block boundary per CommonMark).
       lastFenceLine = i;
       if (fenceClose(seen, fence)) {
+        disposition[i] = "fenceClose"; // pass 15, F2
         fence = null;
         fenceOpenAt = null;
         fenceInQuote = false;
         fenceListCol = null;
+      } else {
+        disposition[i] = "fenceContent"; // pass 15, F2
       }
       continue;
     }
@@ -684,9 +751,18 @@ export function scanSurface(file, source, tracked) {
         ? [`${aboveRaw}${raw}`, `${aboveRaw} ${raw}`]
         : [aboveRaw];
     if (above.some((line) => ANCHOR.test(line) || hasProvenance(line, tracked))) continue;
-    if (/^\s*>/.test(raw) && blockquoteCites(lines, i, tracked)) continue;
+    // Pass 15, F2: the claim line is collected, not resolved — the
+    // paragraph-scope check (blockquoteCites) pools lines FORWARD past this
+    // one, so it runs after the loop, when every disposition mark exists.
+    candidates.push(i);
+  }
 
-    findings.push({ file, line: i + 1, text: raw.trim().slice(0, 160) });
+  // Pass 15, F2: resolve the collected claim lines in line order. Quoted
+  // lines get the paragraph-scope check against the machine's own marks (one
+  // home for fence state); the rest are findings directly.
+  for (const i of candidates) {
+    if (/^\s*>/.test(lines[i]) && blockquoteCites(lines, i, tracked, disposition)) continue;
+    findings.push({ file, line: i + 1, text: lines[i].trim().slice(0, 160) });
   }
 
   if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
