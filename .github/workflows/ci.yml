@@ -166,21 +166,13 @@ jobs:
       # loud ("the gate cannot catch it"), and the same defect shipped twice
       # (#505, #531). The site barrier cannot close it: that gate reads the
       # surfaces the PAGE publishes and runs after the workspace is built. This
-      # one reads every live document, before install: a canonical claim
-      # (`@profile-as-code/<pkg>@X.Y.Z`) must match the manifest it names, a
-      # claim naming a package nobody declares fails closed, and a declared
-      # on-ramp may not state a version other than the shipping one. The
-      # boundary of what counts as a version lives in ONE home — the header of
-      # `scripts/doc-claims/check.mjs`; this comment cites it, not re-declares
-      # it, so the two cannot drift (PR #595 review pass 3, F5). Dated records
-      # are out by class and, inside the corpus, by registry entry — declared in
-      # the same header home, cited not re-declared (pass 4, F4). Zero deps, so
-      # it runs before `pnpm install`;
-      # the fixture self-test proves every refusal first, runs one tree through
-      # the NO-INDEX fallback (the enumeration a review caught skipping the class
-      # filter), pins a symlink cycle and the corpus agreement with link-check
-      # (drift guard), and closes with the git-index enumeration against this
-      # repo.
+      # one reads every live document, before install. Homes cited, not
+      # re-declared: what counts as a version (the R2 boundary) lives in the
+      # header of `scripts/doc-claims/check.mjs` (pass 3, F5); the rule
+      # summaries live in `docs/ci-cd.md` §CI, the runbook home for step
+      # descriptions (pass 6, F1). Zero deps, so it runs before `pnpm install`;
+      # the fixture self-test proves every refusal first and pins the
+      # enumerations — its own header declares the pins (pass 5, F3).
       - name: Live documentation version claims (offline, self-tested, #594)
         run: |
           node scripts/doc-claims/test.mjs

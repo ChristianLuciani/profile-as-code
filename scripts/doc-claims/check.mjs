@@ -37,7 +37,10 @@
  *        user-facing on-ramp — and the failure message teaches the canonical
  *        form to write instead. `registry.json` is the ratchet: a surface
  *        enters it when it starts stating the version and leaves it when the
- *        claim leaves the surface.
+ *        claim leaves the surface — and an entry whose surface states no
+ *        version the gate can see warns (`W-REGISTRY-UNUSED`), so the
+ *        canonical list cannot rot silently either (pass 5, F1: the hits
+ *        counter now covers all three lists).
  *
  * The BOUNDARY of what R2 counts as a version is declared here, not left as a
  * regex side effect (PR #595 review F1, pass 3 F2): a bare `X.Y.Z`/`vX.Y.Z`
@@ -45,7 +48,10 @@
  * common prose position, and including the `@`-attached install form
  * (`pasco@0.5.0`, `profile-as-code/cli@0.5.0`: a version a reader copies into
  * a command is a claim, the #505/#531 class) — while a dotted quad (`1.2.3.4`),
- * a path segment or a section number (`§2.2.1`) is not. The fully-scoped
+ * a path segment or a §-prefixed section number (`§2.2.1`) is not. Declared
+ * residual (pass 6, F3): a §-less dotted triple in prose (`section 2.2.1`) or
+ * one carrying a file extension (`0.6.0.tgz`) still matches — fail-closed,
+ * and the surface's `allow` form is the declared escape. The fully-scoped
  * canonical claim `@profile-as-code/<pkg>@X.Y.Z` is R1's, stripped before this
  * scan, so it is never reported twice. A bare version that is legitimately NOT
  * the CLI's (a Node engine requirement, a third-party example) is not silently
@@ -72,7 +78,11 @@
  * suppresses nothing warns (`W-REGISTRY-UNUSED`) so the registry cannot rot
  * silently. That registry is the point of the gate: it turns the implicit "we
  * know those are history" into reviewable data, and a reviewer can challenge an
- * entry.
+ * entry. Declared residual (pass 6, F4): the records exemption is FILE-wide by
+ * design — the entry's reason + trigger is the reviewable control over what may
+ * live in the file, and a live current-version claim added to a records file is
+ * suppressed until the entry is removed (the warn fires only while the entry
+ * suppresses nothing).
  *
  * Zero dependencies, `node >=22` — runs on a fresh checkout before any install.
  * A file or a registry shape the gate cannot read is an explicit failure
@@ -160,8 +170,9 @@ const CLAIM = /@profile-as-code\/([a-z0-9-]+)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]
  * A version a reader would read as a release: `X.Y.Z` or `vX.Y.Z`, standing
  * alone or attached to a name with `@` (`pasco@0.5.0` — an install form a
  * reader copies, PR #595 review pass 3 F2). Anchored on both sides so a path
- * segment, a dotted quad or a section number (`§2.2.1`) is not mistaken for
- * one. The right boundary is `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a
+ * segment, a dotted quad or a §-prefixed section number (`§2.2.1`) is not
+ * mistaken for one (a §-less dotted triple or an extension-carrying form still
+ * matches — declared residual, pass 6 F3; see the header). The right boundary is `(?![\w-])(?!\.\d)` and not `(?![\w.-])`: a
  * sentence-final period is prose punctuation, not part of the version, so
  * `... is 0.5.0.` MUST match (PR #595 review F1 — the old class silently
  * passed the most common prose position), while a dotted quad (`1.2.3.4`)
@@ -468,7 +479,7 @@ function readDocument(root, rel) {
  */
 function inspect({ rel, text, versions, cliVersion, canonical, allow, record, findings }) {
   const lines = text.split("\n");
-  const counts = { claims: 0, suppressed: 0 };
+  const counts = { claims: 0, suppressed: 0, bare: 0 };
   for (const [index, line] of lines.entries()) {
     let stripped = line;
     for (const match of line.matchAll(CLAIM)) {
@@ -501,6 +512,10 @@ function inspect({ rel, text, versions, cliVersion, canonical, allow, record, fi
     }
     if (!canonical) continue;
     for (const match of stripped.matchAll(BARE)) {
+      // A stated version is a hit for the surface whatever its verdict —
+      // tolerated, exempt or stale (pass 5, F1: the hits counter feeds the
+      // canonicalSurfaces anti-rot warn).
+      counts.bare += 1;
       if (match[1] === cliVersion) continue;
       const exempt = allow.find((entry) => entry.form === match[1]);
       if (exempt !== undefined) {
@@ -562,6 +577,7 @@ export function check(options = {}) {
     counters.claims += counts.claims;
     counters.suppressed += counts.suppressed;
     if (record !== undefined) record.hits += counts.suppressed;
+    if (surface !== undefined) surface.hits += counts.claims + counts.bare;
   }
 
   for (const entry of registry.records) {
@@ -572,6 +588,11 @@ export function check(options = {}) {
     }
   }
   for (const entry of registry.canonicalSurfaces) {
+    if (entry.hits === 0) {
+      const warning = `${RULES.registryUnused}: "canonicalSurfaces" entry ${JSON.stringify(entry.path)} states no version the gate can see — remove it or fix its path`;
+      warnings.push(warning);
+      messages.push(warning);
+    }
     for (const form of entry.allow) {
       if (form.hits === 0) {
         const warning = `${RULES.registryUnused}: "allow" form ${JSON.stringify(form.form)} on ${JSON.stringify(entry.path)} matches no bare version — remove it or fix the form`;
