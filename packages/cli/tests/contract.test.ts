@@ -295,12 +295,16 @@ describe("parity with schema/profile.schema.json (rule 2)", () => {
 });
 
 describe("the five dogfood questions (epic #562 acceptance)", () => {
-  it("which platforms exist — github-org yes, github no, whatsapp no", () => {
+  it("which platforms exist — github-org yes, github no, whatsapp yes (D35, v2.1)", () => {
     const data = dataOf(run(["contract", "socialHandles", "--json"]));
     const platform = data.properties.find((row) => row.path === "socialHandles.platform");
     expect(platform?.enum).toContain("github-org");
     expect(platform?.enum).not.toContain("github");
-    expect(platform?.enum).not.toContain("whatsapp");
+    // D35 (v2.1, #571/#563 verdict 2026-12-22): whatsapp joined the ONE shared
+    // platform enum, so the dogfood answer on this branch is yes. Main's
+    // original expectation ("whatsapp no") predates D35 — merge-integration
+    // update for PR #601.
+    expect(platform?.enum).toContain("whatsapp");
   });
 
   it("is a mailto: legal in links[] — the url pattern says http(s) only", () => {
@@ -375,6 +379,10 @@ describe("--json — the frozen shape", () => {
       "identity.links.label",
       "identity.links.role",
       "identity.links.url",
+      // D34 (v2.1, #586): links[] rows gained optional visibility — the v2.1
+      // shape lists it (merge-integration fix for main's frozen-shape test,
+      // PR #601).
+      "identity.links.visibility",
     ]);
   });
 });
