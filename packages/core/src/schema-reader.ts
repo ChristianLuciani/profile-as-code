@@ -30,12 +30,32 @@
  * the example is built from, so what the example shows is what a query
  * reaches (a v1 limit, declared here).
  *
+ * **Example validity (D12 fail class).** `exampleOf` derives from the schema
+ * alone, but the schema cannot express every invariant — `if/then` is not
+ * used, so rules like `kind: metric` requiring its `metric` block live in
+ * core's post-Zod checkers, not in JSON Schema. A schema-derived example can
+ * therefore be Zod-valid yet fail `load()`. The ROOT examples are repaired
+ * against the engine's own oracle: the per-root examples are assembled into
+ * one profile and checked with the same four post-Zod checkers `load()` runs;
+ * an issue naming a property MISSING from an example (`root[index].prop`) is
+ * repaired by deriving that property from the schema, bounded. Root-listing
+ * rows and a scope that is exactly a root property print the repaired example
+ * (one example, every surface); deeper scoped rows print schema-derived
+ * fragments, whose engine validity is defined only on the assembled profile —
+ * `pasco validate` remains the authority. Issues that adding a property
+ * cannot fix stop the repair and fail the example-validity test at PR time
+ * rather than the command printing a silently engine-invalid example.
+ *
  * Offline and deterministic (D19): no network, no clock, no workspace. The
- * example generator is a pure function of the schema node.
+ * example generator and the oracle are pure functions of the schema and of
+ * core's own checkers.
  */
 
-import { PROFILE_SCHEMA_RAW } from "./generated/schema.zod.js";
-import type { Flavor } from "./types.js";
+import { checkAchievementIntegrity, checkExperienceHighlightRefs } from "./achievements.js";
+import { PROFILE_SCHEMA_RAW, profileSchema } from "./generated/schema.zod.js";
+import { checkLedgerIntegrity } from "./ledger.js";
+import { checkRegistryIntegrity } from "./registry.js";
+import type { Flavor, Profile } from "./types.js";
 
 /** The JSON Schema subset this contract uses (draft 2020-12, D3). Structural
  *  — the generated raw copy is typed `unknown` at the boundary and cast here. */
@@ -94,7 +114,10 @@ export interface ContractRow {
    *  a one-value enum. `null` when not an enum. */
   enum: readonly string[] | null;
   limits: ContractLimits;
-  /** One minimal valid example value, derived from the node. */
+  /** One minimal valid example value, derived from the node. Root rows — and
+   *  a scope that is exactly a root property — carry the engine-repaired
+   *  example (valid against the full `load()` gate, not only Zod); deeper
+   *  scoped rows carry schema-derived fragments. */
   example: unknown;
 }
 
@@ -115,8 +138,9 @@ export interface ContractView {
 }
 
 /** Thrown when a dot path does not resolve. `nearest` is the closest existing
- *  path (Levenshtein over the enumerated paths, schema order on ties), or
- *  `null` when nothing is close enough to suggest. */
+ *  path (Levenshtein over the enumerated paths plus the typed path's resolving
+ *  prefixes and their finite keys, schema order on ties), or `null` when
+ *  nothing is close enough to suggest. */
 export class UnknownContractPathError extends Error {
   readonly path: string;
   readonly nearest: string | null;
@@ -393,6 +417,7 @@ function buildRow(
   node: SchemaNode,
   required: boolean,
   inheritedFlavors: readonly Flavor[],
+  example?: unknown,
 ): ContractRow {
   const flavors = ownFlavorMarker(node) ?? inheritedFlavors;
   return {
@@ -402,7 +427,7 @@ function buildRow(
     flavors,
     enum: extractEnum(node),
     limits: extractLimits(node),
-    example: exampleOf(node),
+    example: example === undefined ? exampleOf(node) : example,
   };
 }
 
@@ -607,6 +632,72 @@ function exampleOf(node: SchemaNode, depth = 0, salt = 0): unknown {
 }
 
 // ---------------------------------------------------------------------------
+// Engine-valid root examples (the post-Zod oracle)
+// ---------------------------------------------------------------------------
+
+/** The post-Zod checkers `load()` runs, in `load()`'s order (D12 fail class).
+ *  The schema cannot express these invariants (`if/then` is not used), so they
+ *  live in core — which means a schema-derived example can be Zod-valid yet
+ *  fail `load()`. */
+function engineIssues(profile: Profile): { path: string; message: string }[] {
+  return [
+    ...checkLedgerIntegrity(profile),
+    ...checkRegistryIntegrity(profile),
+    ...checkAchievementIntegrity(profile),
+    ...checkExperienceHighlightRefs(profile),
+  ];
+}
+
+/** The issue-path shape a repair can fix: a property MISSING from an array
+ *  item of a root example (`achievements[0].metric` — the conditionally
+ *  required block class). Anything else (dangling refs, duplicate ids,
+ *  visibility leaks, map-key issues) is not repairable by adding a property. */
+const REPAIRABLE_ISSUE_PATH = /^([A-Za-z][A-Za-z0-9]*)\[(\d+)\]\.([A-Za-z][A-Za-z0-9]*)$/;
+
+const MAX_REPAIR_ROUNDS = 8;
+
+/** The root examples, repaired against the engine's own post-Zod checkers.
+ *
+ *  The per-root examples are assembled into one profile and checked with the
+ *  same four checkers `load()` runs. A repairable issue is fixed by deriving
+ *  the missing property's example from the schema and re-checking, bounded;
+ *  when no issue is repairable the loop stops and the examples stay
+ *  schema-derived — the example-validity test then fails at PR time instead of
+ *  the command printing a silently engine-invalid example. Offline and
+ *  deterministic (D19): the oracle is core's own pure checkers. */
+function rootExamples(): Map<string, unknown> {
+  const children = childSpace(ROOT).children;
+  const examples = new Map<string, unknown>();
+  for (const child of children) examples.set(child.name, exampleOf(child.node));
+  for (let round = 0; round < MAX_REPAIR_ROUNDS; round += 1) {
+    const parsed = profileSchema.safeParse(Object.fromEntries(examples));
+    if (!parsed.success) return examples; // schema-invalid: the validity test catches it
+    const issues = engineIssues(parsed.data);
+    if (issues.length === 0) return examples;
+    let repaired = false;
+    for (const issue of issues) {
+      const match = REPAIRABLE_ISSUE_PATH.exec(issue.path);
+      if (match === null) continue;
+      const root = match[1] as string;
+      const example = examples.get(root);
+      if (!Array.isArray(example)) continue;
+      const row: unknown = example[Number(match[2])];
+      if (typeof row !== "object" || row === null || Array.isArray(row)) continue;
+      const prop = match[3] as string;
+      if (prop in row) continue; // present but invalid — not repairable by adding
+      const child = children.find((c) => c.name === root);
+      const items = child === undefined ? undefined : resolve(child.node).items;
+      const propNode = items === undefined ? undefined : resolve(items).properties?.[prop];
+      if (propNode === undefined) continue;
+      (row as Record<string, unknown>)[prop] = exampleOf(propNode);
+      repaired = true;
+    }
+    if (!repaired) return examples;
+  }
+  return examples;
+}
+
+// ---------------------------------------------------------------------------
 // Child space — one accessor for rows, walking and enumeration
 // ---------------------------------------------------------------------------
 
@@ -714,22 +805,38 @@ interface WalkStep {
   flavors: readonly Flavor[];
 }
 
-/** Walk a dot path from the root. Returns the final node with its required
- *  flag and inherited flavors, or `null` when a segment does not resolve. */
-function walk(path: string): WalkStep | null {
+interface WalkResult {
+  /** The final node when every segment resolved, else `null`. */
+  step: WalkStep | null;
+  /** Every resolving prefix, shortest first, with the node it reaches. Map
+   *  keys constrained by `propertyNames` RESOLVE by query but are not
+   *  enumerated by `contractPaths()` (a pattern key space is infinite), so a
+   *  typo inside one falls outside the enumerated candidate space — these
+   *  prefixes restore it for the nearest-path suggestion. */
+  prefixes: { prefix: string; node: SchemaNode }[];
+}
+
+/** Walk a dot path from the root, collecting the resolving prefixes on the
+ *  way. Returns the final node with its required flag and inherited flavors
+ *  when every segment resolves, else `step: null`. */
+function walk(path: string): WalkResult {
   const segments = path.split(".");
   let current: WalkStep = { node: ROOT, required: false, flavors: BOTH_FLAVORS };
+  const prefixes: { prefix: string; node: SchemaNode }[] = [];
+  let prefix = "";
   for (const segment of segments) {
     const space = childSpace(current.node);
     const child = space.resolve(segment);
-    if (child === null) return null;
+    if (child === null) return { step: null, prefixes };
+    prefix = prefix === "" ? segment : `${prefix}.${segment}`;
     current = {
       node: child.node,
       required: child.required,
       flavors: ownFlavorMarker(child.node) ?? current.flavors,
     };
+    prefixes.push({ prefix, node: current.node });
   }
-  return current;
+  return { step: current, prefixes };
 }
 
 /** Every ENUMERABLE dot path, in schema order. Declared limit:
@@ -737,8 +844,9 @@ function walk(path: string): WalkStep | null {
  *  contributes its own path only — its keys are infinite — so the keys of maps
  *  nested under it (e.g. the platform keys of `deployments.identity`, whose
  *  value is the enum-keyed `deploymentSurfaces`) RESOLVE by query through
- *  `readContract` but are NOT enumerated here, and the nearest-path suggestion
- *  cannot name them. Used for the suggestion and pinned by the parity test. */
+ *  `readContract` but are NOT enumerated here; the nearest-path suggestion
+ *  reaches them through the typed path's resolving prefixes instead
+ *  (`nearestPath`). Used for the suggestion and pinned by the parity test. */
 export function contractPaths(): string[] {
   const paths: string[] = [];
   const visit = (node: SchemaNode, prefix: string, depth: number): void => {
@@ -775,13 +883,39 @@ function editDistance(a: string, b: string): number {
   return previous[b.length] as number;
 }
 
+/** The finite key set of a node, when its keys are enumerable: a
+ *  `propertyNames` enum, or a langMap's lang keys (the same set `childSpace`
+ *  lists). `null` when the key space is open — a pattern or no constraint —
+ *  where enumeration is impossible. */
+function finiteKeys(node: SchemaNode): readonly string[] | null {
+  const resolved = resolve(node);
+  return propertyNameEnum(resolved) ?? (isLangMap(resolved) ? ["en"] : null);
+}
+
 /** The closest existing path to `path` (schema order on ties), or `null`
  *  when the best distance is more than half the path length — a suggestion
- *  that far off would mislead rather than remediate. */
-function nearestPath(path: string): string | null {
+ *  that far off would mislead rather than remediate. The candidate space is
+ *  the enumerated paths PLUS the typed path's resolving prefixes and their
+ *  finite keys: a typo inside a map key space the enumeration cannot list
+ *  (`deployments.identity.github-readmee`) still names the nearest real path
+ *  (`deployments.identity.github-readme`). An open key space (no
+ *  `propertyNames`, or pattern keys) contributes only its prefix. */
+function nearestPath(
+  path: string,
+  prefixes: { prefix: string; node: SchemaNode }[],
+): string | null {
+  const candidates = new Set<string>(contractPaths());
+  for (const { prefix, node } of prefixes) {
+    if (prefix !== path) candidates.add(prefix);
+    const keys = finiteKeys(node);
+    if (keys !== null) {
+      for (const key of keys) candidates.add(`${prefix}.${key}`);
+    }
+  }
   let best: string | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const candidate of contractPaths()) {
+  for (const candidate of candidates) {
+    if (candidate === path) continue;
     const distance = editDistance(path, candidate);
     if (distance < bestDistance) {
       bestDistance = distance;
@@ -801,6 +935,7 @@ function nearestPath(path: string): string | null {
  *  the dot path does not resolve. Offline, deterministic, no workspace. */
 export function readContract(path?: string): ContractView {
   const contract = contractVersion();
+  const examples = rootExamples();
   if (path === undefined) {
     const space = childSpace(ROOT);
     return {
@@ -809,18 +944,26 @@ export function readContract(path?: string): ContractView {
       path: null,
       node: null,
       properties: space.children.map((child) =>
-        buildRow(child.name, child.node, child.required, BOTH_FLAVORS),
+        buildRow(child.name, child.node, child.required, BOTH_FLAVORS, examples.get(child.name)),
       ),
     };
   }
-  const step = walk(path);
-  if (step === null) throw new UnknownContractPathError(path, nearestPath(path));
+  const result = walk(path);
+  if (result.step === null) {
+    throw new UnknownContractPathError(path, nearestPath(path, result.prefixes));
+  }
+  const step = result.step;
   const space = childSpace(step.node);
+  // A scope that is exactly a root property prints the SAME engine-repaired
+  // example the root listing prints — one example, every surface. Deeper
+  // scopes print schema-derived fragments (their engine validity is defined
+  // only on the assembled profile).
+  const rootExample = path.split(".").length === 1 ? examples.get(path) : undefined;
   return {
     schemaVersion: "1",
     contract,
     path,
-    node: buildRow(path, step.node, step.required, step.flavors),
+    node: buildRow(path, step.node, step.required, step.flavors, rootExample),
     properties: space.children.map((child) =>
       buildRow(`${path}.${child.name}`, child.node, child.required, step.flavors),
     ),

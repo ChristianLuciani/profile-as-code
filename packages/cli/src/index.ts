@@ -393,7 +393,11 @@ when the projection and the schema disagree.
 Bare pasco contract prints one row per root property:
   type · required/optional · flavor applicability · enum values (when an
   enum) · limits (minLength/maxLength/minItems/maxItems/pattern/format) ·
-  one minimal valid example.
+  one minimal valid example — valid against the full load gate (the schema
+  layer plus the engine's post-Zod checkers), so a row copied into a
+  workspace passes pasco validate; deeper scoped examples are
+  schema-derived fragments (pasco validate on the real workspace remains
+  the authority).
 The limits block projects exactly those six kinds: numeric
 minimum/maximum, minProperties, uniqueItems and limits living inside
 oneOf/anyOf alternatives are NOT projected (the example still respects
@@ -424,6 +428,10 @@ rows. Same data as the text mode, no prose.
 
 Exit: 0 ok · 2 usage — including an unknown path, which names the nearest
 existing path (unknown path "identity.link" — did you mean "identity.links"?).
+The suggestion searches the enumerated schema paths plus the typed path's
+resolving prefixes and their finite enum keys (deployments.identity.github-
+readmee → deployments.identity.github-readme); an open map key space (no
+propertyNames, or pattern keys) contributes only its resolving prefix.
 Offline and deterministic: no network, no clock, no workspace.`,
   doctor: `pasco doctor [--json] [--workspace <path>] [--contract-delta]
 Engine · schema · workspace on one line (SPEC §7.6, #348):

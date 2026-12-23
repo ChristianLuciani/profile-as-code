@@ -802,8 +802,15 @@ platforms exist (`pasco contract socialHandles` prints the platform enum),
 whether a `mailto:` is legal in `links[]` (`pasco contract identity.links.url`
 prints the `^https?://` pattern), the max length of `identity.definition`
 (160 chars per value), whether `identity.email` exists (it does —
-`pasco contract identity` lists it), and the link `role` enum. An unknown path
-is a usage error (exit 2) that names the nearest existing path. Flavor
+`pasco contract identity` lists it), and the link `role` enum. The examples
+are valid against the full `load()` gate — the schema layer plus the engine's
+post-Zod checks — so a root row copied into your workspace passes
+`pasco validate` (deeper scoped examples are schema-derived fragments;
+`pasco validate` on the real workspace remains the authority). An unknown path
+is a usage error (exit 2) that names the nearest existing path — including
+inside map keys the root listing cannot enumerate
+(`deployments.identity.github-readmee` suggests
+`deployments.identity.github-readme`). Flavor
 applicability comes from the schema's own narration: a leading
 `(additive, brand)` description tag marks a brand-only block, inherited by its
 children — JSON Schema has no flavor-conditional, so the tag is the

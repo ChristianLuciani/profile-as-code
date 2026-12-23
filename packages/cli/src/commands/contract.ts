@@ -5,7 +5,10 @@
  * Answers what the CLI's own contract says with no network and no workspace:
  * per root property — type · required/optional · flavor applicability · enum
  * values · limits · one minimal valid example — and scoped to a field or
- * subtree by dot path (`pasco contract identity.links`).
+ * subtree by dot path (`pasco contract identity.links`). Root examples are
+ * valid against the full `load()` gate (the schema layer plus the engine's
+ * post-Zod checkers), repaired by the reader against core's own checkers;
+ * deeper scoped examples are schema-derived fragments.
  *
  * **Derived, never hand-written (rule 2).** Every row comes from core's
  * schema reader (`readContract`), which projects the generated raw copy of
@@ -18,9 +21,11 @@
  * re-derives them, so the two surfaces cannot drift apart.
  *
  * Exit matrix: `0` ok · `2` usage — including an unknown dot path, which
- * names the nearest existing path (machine-readable in `--json` through the
- * standard error envelope). No exit `1` path exists: the command reads no
- * workspace and touches no network or clock (D19).
+ * names the nearest existing path (searched over the enumerated schema paths
+ * plus the typed path's resolving prefixes and their finite enum keys;
+ * machine-readable in `--json` through the standard error envelope). No exit
+ * `1` path exists: the command reads no workspace and touches no network or
+ * clock (D19).
  */
 
 import {
