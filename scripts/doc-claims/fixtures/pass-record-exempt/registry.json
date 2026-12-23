@@ -1,0 +1,10 @@
+{
+  "canonicalSurfaces": [],
+  "records": [
+    {
+      "path": "docs/STANDARDS.md",
+      "reason": "fixture: a dated ledger row",
+      "trigger": "fixture"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "exit": 1,
+  "contains": [
+    "E-DOC-CLAIM-STALE",
+    "README.md:1",
+    "move the historical version to a dated record",
+    "FAIL — 1 finding(s) in 1 file(s)"
+  ],
+  "notContains": ["without the package prefix"],
+  "tree_files": 2
+}

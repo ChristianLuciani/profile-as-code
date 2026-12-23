@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "contains": ["E-GATE", "no manifest for @profile-as-code/cli"],
+  "tree_files": 1
+}
