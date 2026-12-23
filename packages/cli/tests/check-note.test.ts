@@ -13,7 +13,7 @@
  * surface must quote the rule at the failure site (Expected 1).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -123,5 +123,39 @@ describe("pasco validate quotes the rule at the failure site (#581)", () => {
       const res = run(["validate", "--workspace", workspaceWithNote(note)]);
       expect(res.code, note).toBe(0);
     }
+  });
+});
+
+describe("ONE source for the tier vocabulary (PR #601 review F2)", () => {
+  // The schema pattern is the contract (D3). limits.ts, load.ts and this
+  // file's TIER_AND_DATE mirror are hand-maintained copies; this guard fails
+  // when any of them drifts from the schema — the D16 enum-dedup precedent
+  // applied to the note vocabulary. The copies are read as text on purpose:
+  // the guard compares literals, so a drift in any copy fails CI here.
+  const repoRoot = join(__dirname, "../../..");
+  const norm = (s: string) => s.replace(/\\/g, "");
+  const alternationTokens = (src: string): string[] => {
+    const m = /\((OFICIAL(?:\|[^|)]+)*)\)/.exec(norm(src));
+    if (m === null) throw new Error("no tier alternation found in source");
+    return m[1].split("|").sort();
+  };
+  const schemaPattern = (): string => {
+    const schema = JSON.parse(readFileSync(join(repoRoot, "schema/profile.schema.json"), "utf8"));
+    return schema.$defs.check.properties.note.pattern as string;
+  };
+
+  it("the TIER_AND_DATE mirror is byte-identical to the schema pattern", () => {
+    expect(TIER_AND_DATE.source).toBe(schemaPattern());
+  });
+
+  it("limits.ts and load.ts carry the schema's exact token set", () => {
+    const schema = alternationTokens(schemaPattern());
+    const limitsSrc = readFileSync(join(repoRoot, "packages/cli/src/limits.ts"), "utf8");
+    expect(alternationTokens(limitsSrc)).toEqual(schema);
+    const loadSrc = norm(readFileSync(join(repoRoot, "packages/core/src/load.ts"), "utf8"));
+    const msg = /\((\[OFICIAL\](?:\/\[[A-Z?]+\])+)\)/.exec(loadSrc);
+    expect(msg).not.toBeNull();
+    const listed = [...(msg?.[1] ?? "").matchAll(/\[([A-Z?]+)\]/g)].map((m) => m[1]).sort();
+    expect(listed).toEqual(schema);
   });
 });
