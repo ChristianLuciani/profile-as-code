@@ -1113,6 +1113,106 @@ check("the wrap join refuses container edges (pass 11, F3)", () => {
   );
 });
 
+check("the in-quote wrap behavior is declared per token class (pass 12, F1)", () => {
+  // Rule 10 declares: inside a `>` paragraph a wrapped path/issue-ref token
+  // breaks (markers attached) and does not clear, while a wrapped command
+  // reading survives the line ending and clears. The old blanket declaration
+  // ("never clears") contradicted the command class.
+  const cmdWrap = ["> Run `pasco", "> doctor` — 3 checks pendientes."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", cmdWrap).findings.length,
+    0,
+    "a wrapped command reading inside a quote clears (declared)",
+  );
+  const pathWrap = ["> El issue está cerrado. Ver `docs/", "> ROADMAP.md` y sigue."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", pathWrap).findings.length,
+    1,
+    "a wrapped path token inside a quote still does not clear (declared)",
+  );
+});
+
+check("the join refuses a nested list item (pass 12, F2)", () => {
+  // Any list marker on the lower line opens a NEW item (sibling or nested),
+  // which interrupts the paragraph — the pass-11 guard compared presence on
+  // both lines and let a nested item cross when the current line was an item.
+  const nestedDown = ["- el issue está cerrado. Ver `pasco", "  - doctor` y sigue"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", nestedDown).findings.length,
+    1,
+    "a nested item below is a block boundary (down-join)",
+  );
+  const nestedUp = ["- Ver `pasco", "  - doctor` — el issue está cerrado."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", nestedUp).findings.length,
+    1,
+    "a nested item below is a block boundary (above-join)",
+  );
+  // control: a marker-less continuation of the SAME item still wraps legally
+  const sameItem = ["- el issue está cerrado. Ver `pasco", "  doctor` y sigue"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", sameItem).findings.length,
+    0,
+    "control: a same-item continuation still clears",
+  );
+});
+
+check("blockquoteCites carries fence state across the paragraph boundary (pass 12, F3)", () => {
+  // A quoted fence may open in one paragraph and close in the next (an empty
+  // `>` line does not end a fence) — the local walk must not reset to
+  // fence=null at the paragraph start, or fence CONTENT lines enter the
+  // citation pool (the pass-5 F3 defect resurrected by the boundary).
+  const crossing = [
+    "> ```md",
+    "> ejemplo",
+    ">",
+    "> ver `docs/ROADMAP.md`",
+    "> ```",
+    "> el issue está cerrado.",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", crossing).findings.length,
+    1,
+    "a citation inside fence content across the boundary does not clear",
+  );
+  // control: a prose citation after the fence closes, in the second paragraph,
+  // is genuine and clears
+  const proseAfter = [
+    "> ```md",
+    "> ejemplo",
+    ">",
+    "> ```",
+    "> ver `docs/ROADMAP.md` — el issue está cerrado.",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", proseAfter).findings.length,
+    0,
+    "control: a prose citation after the fence close still clears",
+  );
+});
+
+check("a quoted gen: marker registers its block (pass 12, F4)", () => {
+  // GEN_OPEN/GEN_CLOSE test the container-stripped line, like the fence
+  // tracking — a quoted marker registers (its content is generated, not
+  // prose) and a quoted unclosed marker fails closed.
+  const quoted = ["> <!-- gen:x -->", "> texto generado cerrado", "> <!-- /gen -->"].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", quoted).findings.length,
+    0,
+    "quoted gen: content is not scanned as prose",
+  );
+  const unclosedQuoted = ["> <!-- gen:x -->", "> texto cerrado"].join("\n");
+  const { unclosed } = scan("docs/ROADMAP.md", unclosedQuoted);
+  equal(unclosed.length, 1, "a quoted unclosed gen: fails closed");
+  let threw = false;
+  try {
+    verdict({ findings: [], unclosed }, { check: true });
+  } catch (error) {
+    threw = error instanceof GateError;
+  }
+  assert(threw, "verdict refuses a quoted unclosed gen:");
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

@@ -111,9 +111,11 @@ per-user private repo (`profile-data`), scaffolded from the template
     the gate (`scripts/state-claims/check.mjs` — its header plus the code
     comments that carry each mechanism): fenced code blocks are
     examples, not claims; a `>` paragraph cites its own lines; a citation may wrap
-    across a line pair (outside a `>` paragraph — inside one the `>` markers stay
-    attached to both lines and the wrapped token breaks, so the citation does not
-    clear); a table header row is not a claim; the enforced vocabulary
+    across a line pair — inside a `>` paragraph the `>` markers stay attached to
+    both lines, so a wrapped path or issue-ref token breaks and does not clear,
+    while a wrapped command reading survives the line ending (CommonMark renders
+    it as a space) and clears; the in-quote wrap behavior is declared per token
+    class (pass 12, F1); a table header row is not a claim; the enforced vocabulary
     is the corpus's Spanish status prose plus the ✅/⚠️/🚧 emoji (enforced only
     in a status context — a table row or a pipe-led line; a feature bullet like
     `✅ **\`pasco validate\`**` is not a claim — pass 11, F4) plus the

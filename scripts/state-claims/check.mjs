@@ -223,10 +223,28 @@ function blockquoteCites(lines, index, tracked) {
   )
     end += 1;
   // Pass 5, F3: citations inside a fenced example within the quote do not
-  // clear the paragraph — track fences over the block (markers stripped) and
-  // build the citation pool from prose lines only.
-  const pool = [];
+  // clear the paragraph — track fences and build the citation pool from
+  // prose lines only. Pass 12, F3: the fence state at the paragraph start is
+  // CARRIED from the quote-block start, not reset — a quoted fence may open
+  // in an earlier paragraph and close in this one (an empty `>` line does
+  // not end a fence, per CommonMark and per the main loop), and the old
+  // local reset started mid-fence with fence=null, pooling fence CONTENT
+  // lines as prose (the pass-5 F3 defect resurrected by the paragraph
+  // boundary). Fence state may look back across the paragraph boundary;
+  // citation POOLING still stops at it (pass 9, F3).
+  let blockStart = start;
+  while (blockStart > 0 && /^\s*>/.test(lines[blockStart - 1])) blockStart -= 1;
   let fence = null;
+  for (let i = blockStart; i < start; i++) {
+    const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
+    if (fence === null) {
+      const opened = fenceOpen(stripped);
+      if (opened !== null) fence = opened;
+    } else if (fenceClose(stripped, fence)) {
+      fence = null;
+    }
+  }
+  const pool = [];
   for (let i = start; i <= end; i++) {
     const stripped = lines[i].replace(/^(\s*>\s?)+/, "");
     if (fence === null) {
@@ -430,13 +448,23 @@ export function scanSurface(file, source, tracked) {
     // the paragraph) — and the marker text (`> `, `- `) falling inside the
     // joined string matched a command that exists in no render: phantom
     // provenance clearing the claim. Quote-status changes refuse in BOTH
-    // directions: inside a `>` paragraph a wrap never clears anyway (rule
-    // 10 — the markers stay attached and break the token), so refusing is
-    // consistent, not a new false positive. The above-join carries the
-    // mirrored guard below.
+    // directions. Pass 12, F1: the in-quote wrap behavior is declared PER
+    // TOKEN CLASS in rule 10 — a wrapped path or issue-ref token breaks (the
+    // markers stay attached) and does not clear, while a wrapped command
+    // reading survives the line ending (CommonMark renders it as a space)
+    // and clears — so refusing the join at a quote-status change is consistent
+    // with the path/issue-ref classes and conservative for the command class.
+    // The above-join carries the mirrored guard below.
     const nextRawLine = i + 1 < lines.length ? lines[i + 1] : "";
     const quoteEdge = /^\s*>/.test(nextRawLine) !== /^\s*>/.test(raw);
-    const listEdge = LIST_MARKER.test(nextRawLine) && !LIST_MARKER.test(raw);
+    // Pass 12, F2: presence on the LOWER line, not marker identity — any list
+    // marker on the next line opens a NEW item (sibling or nested), and a new
+    // item interrupts the paragraph per CommonMark, so the span cannot cross.
+    // The pass-11 guard compared presence on both lines and let a nested item
+    // (own marker, deeper indent) cross when the current line was also an
+    // item. Declared residual: a marker-LESS continuation at a deeper indent
+    // (the list stack is not wired into the join).
+    const listEdge = LIST_MARKER.test(nextRawLine);
     const crossingNoSpace =
       lastTick >= 0 && firstTickNext >= 0
         ? raw.slice(lastTick) + lines[i + 1].slice(0, firstTickNext + 1)
@@ -479,10 +507,15 @@ export function scanSurface(file, source, tracked) {
     const structureLine = () => {
       updateListStack(raw);
       // `gen:` blocks are counted outside fences only (a doc can SHOW the marker).
-      if (fence === null && GEN_OPEN.test(raw)) {
+      // Pass 12, F4: the marker is tested on the CONTAINER-STRIPPED line, like
+      // the fence tracking — a quoted `gen:` marker registers its block (and a
+      // quoted unclosed one fails closed) instead of its content being scanned
+      // as prose. List-item markers are a declared residual (the strip sees
+      // quote markers only, same as fenceOpen's input here).
+      if (fence === null && GEN_OPEN.test(quoteStripped)) {
         if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
         genOpenAt = i + 1;
-      } else if (fence === null && GEN_CLOSE.test(raw)) {
+      } else if (fence === null && GEN_CLOSE.test(quoteStripped)) {
         genOpenAt = null;
       }
       inGen = genOpenAt !== null;
@@ -586,10 +619,12 @@ export function scanSurface(file, source, tracked) {
     const aboveTicks = (aboveRaw.match(/`/g) ?? []).length;
     // Pass 11, F3 (mirrored): the same container-edge guard as the down-join
     // — a quote-status change between the two lines, or this line opening a
-    // list the line above does not carry, is a block boundary, and the full
-    // joined string would otherwise read a citation across it.
+    // list item, is a block boundary, and the full joined string would
+    // otherwise read a citation across it. Pass 12, F2 (mirrored): presence
+    // on the lower line — this line carrying a marker means it opens a new
+    // item, so the line above is a different block.
     const aboveQuoteEdge = /^\s*>/.test(aboveRaw) !== /^\s*>/.test(raw);
-    const aboveListEdge = LIST_MARKER.test(raw) && !LIST_MARKER.test(aboveRaw);
+    const aboveListEdge = LIST_MARKER.test(raw);
     // Pass 5, F4: the above-join also stops at a block boundary — if this line
     // opens a fence, its backticks open a block, not an inline span.
     const above =
