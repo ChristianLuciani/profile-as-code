@@ -165,8 +165,10 @@ export interface NarrativeCoverage {
 }
 
 /** True when the profile declares at least one bio or headline row for the
- *  platform — the text a manual-paste channel consumes. */
-function hasNarrativeText(profile: LoadedProfile, surface: string): boolean {
+ *  platform — the text a manual-paste channel consumes. ONE home for the
+ *  "platform has text" predicate: `narrativeCoverage` (here) and the
+ *  `check/narrative-coverage` advisory (narrative.ts) both delegate. */
+export function hasNarrativeText(profile: LoadedProfile, surface: string): boolean {
   return (
     (profile.bios ?? []).some((bio) => bio.platform === surface) ||
     (profile.headlines ?? []).some((headline) => headline.platform === surface)

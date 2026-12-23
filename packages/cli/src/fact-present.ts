@@ -295,16 +295,23 @@ function textFinding(
   );
 }
 
-/** The newest mtime among the SSOT files (facts/ or the legacy content/
- *  alias — `factsDir` returns the directory NAME, so join it to the
- *  workspace). Filesystem metadata, not a clock read — deterministic for a
- *  given tree (#578). */
+/** Roots that live in facts/ but never feed a render — the deploy ledger
+ *  (`deployments`) and the check catalog (`checks`). A newer ledger row or
+ *  catalog edit must not flip the text-difference branch to "predates the
+ *  SSOT": only a file the render reads can make an artifact stale. */
+const NON_RENDER_ROOTS = new Set(["deployments", "checks"]);
+
+/** The newest mtime among the SSOT files that feed the render (facts/ or the
+ *  legacy content/ alias — `factsDir` returns the directory NAME, so join it
+ *  to the workspace). Filesystem metadata, not a clock read — deterministic
+ *  for a given tree (#578). */
 function newestFactsMtime(workspace: string): number {
   const dir = join(workspace, factsDir(workspace));
   if (!existsSync(dir)) return 0;
   let newest = 0;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
+    if (NON_RENDER_ROOTS.has(entry.name.replace(/\.(yaml|yml|toml)$/i, ""))) continue;
     const mtime = statSync(join(dir, entry.name)).mtimeMs;
     if (mtime > newest) newest = mtime;
   }

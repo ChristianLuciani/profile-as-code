@@ -119,4 +119,39 @@ describe("fact-present text finding — stale vs hand-edited (#578)", () => {
     expect(data.checked).not.toContain("mastodon");
     expect(data.findings).toEqual([]);
   });
+
+  it("a newer deployments ledger never reads as 'the artifact predates the facts'", () => {
+    const ws = workspace("Elena builds software");
+    expect(run(["build", "mastodon", "--workspace", ws]).code).toBe(0);
+    // Hand-edit the artifact (prose only) — the difference is hand-editing.
+    writeFileSync(artifactPath(ws, "mastodon"), "Elena builds rockets\n", "utf8");
+    // The deploy ledger lives in the same directory but never feeds a render.
+    writeFileSync(
+      join(ws, "content", "deployments.yaml"),
+      [
+        "identity:",
+        "  mastodon:",
+        "    deployedAt: 2026-01-01T00:00:00Z",
+        `    contentHash: ${"a".repeat(64)}`,
+        "    source: manual",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    // Pin: facts oldest, artifact newer, the ledger NEWEST of all — it must
+    // not flip the branch, because only a file the render reads counts.
+    const when = (ms: number) => new Date(ms);
+    for (const f of ["identity.yaml", "bios.yaml", "checks.yaml"]) {
+      utimesSync(join(ws, "content", f), when(1_000_000), when(1_000_000));
+    }
+    utimesSync(artifactPath(ws, "mastodon"), when(2_000_000), when(2_000_000));
+    utimesSync(join(ws, "content", "deployments.yaml"), when(3_000_000), when(3_000_000));
+    const findings = factPresent(ws).findings.filter(
+      (f) => f.code === "fact-present/text-not-in-ssot",
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain("hand-editing");
+    expect(findings[0]?.message).not.toContain("predates");
+    expect(findings[0]?.message).not.toContain("run pasco build first");
+  });
 });

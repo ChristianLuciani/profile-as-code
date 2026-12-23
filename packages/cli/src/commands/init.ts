@@ -312,6 +312,7 @@ pasco validate          # schema (fail) + drift/geo (warn)
 pasco build github-readme --lang en   # write the artifact
 pasco check             # compare it against the SSOT — runs LAST, after build
 pasco status            # is the artifact in sync?
+pasco refine github-readme --variants 3   # agent-driven variants (template + --choose)
 \`\`\`
 
 See the [CLI reference](https://github.com/ChristianLuciani/profile-as-code/tree/main/packages/cli#readme) for the full command reference, including what \`check\` compares against \`facts/\`, the order \`build\` chooses an artifact, and where the per-platform character caps come from.
@@ -437,8 +438,7 @@ const BRAND_FILES: Record<string, string> = {
 };
 
 /** The nearest enclosing git repository root at or above `dir` (`.git` may be a
- *  directory or a worktree pointer file), or null. Bounded by the filesystem
- *  root — a detection, never a guess about the user's filesystem (#566). */
+ *  directory or a worktree pointer file), or null. Bounded by the filesystem root. */
 function findGitRoot(dir: string): string | null {
   let current = resolve(dir);
   for (;;) {
@@ -545,8 +545,8 @@ export function runInit(args: InitArgs): number {
   );
   line(
     brand
-      ? "  next: pasco validate && pasco check && pasco build github-org --lang en"
-      : "  next: pasco validate && pasco build github-readme --lang en",
+      ? `  next: pasco validate && pasco build github-org --lang ${lang} && pasco check && pasco status`
+      : `  next: pasco validate && pasco build github-readme --lang ${lang} && pasco check && pasco status`,
   );
 
   return report("init", true, EXIT.OK, {

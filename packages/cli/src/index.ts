@@ -545,6 +545,11 @@ SSOT render are compared in BOTH directions (a URL/date/number either side
 carries and the other does not, a URL the surface adds, prose no token
 explains), else WARN (D12). A declared surface with no artifact reports the
 rule as not run, never OK; declared: [] says no catalog declares the premise.
+Advisory rules also run here, WARN-only (D12): \`text/same-across-platforms\`
+(a byte-identical headline, or a bio in the same length band, on two
+different platforms), \`check/link-platform-icon\` (a links[] platform with no
+registry icon) and \`check/narrative-coverage\` (a claimed handle whose
+targeted platform declares no bio or headline to paste).
 Remaining rows in facts/checks.yaml ship with the skills checks.yaml union
 (M3) and the full pasco check (M4).`,
   audit: `pasco audit [--json] [--public] [--workspace <path>]
@@ -588,7 +593,7 @@ FAIL, or a schema/load failure · 2 usage error.`,
   entity: `pasco entity [--json | --jsonld [--out <file> [--force]] [--bare]] [--lang <l>] [--workspace <path>]
 The entity projection for a surface this engine does not render (SPEC §7.2, #287):
 the schema.org entity the renderers embed, exposed as an artifact.
-  --json     the frozen view { schemaVersion: "1", entity: { id, type, name, sameAs,
+  --json     the frozen view { schemaVersion: "1", lang, entity: { id, type, name, sameAs,
              email }, gaps: [{ code, detail }], jsonld: null, faqJsonLd }. entity.id
              is null when no link declares role: identity — the engine never invents
              an @id. gaps are the structured-data geoCheck codes that scored below 1,

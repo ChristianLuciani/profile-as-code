@@ -194,6 +194,24 @@ describe("pasco doctor — engine · schema · workspace", () => {
     expect(doctor([], dir).data?.defaultLang).toBe("es");
   });
 
+  it("a hand-edited .pascorc defaults.lang outside the contract fails closed (config error)", () => {
+    const dir = workspaceCopy();
+    writeFileSync(
+      join(dir, ".pascorc"),
+      `${JSON.stringify({ workspace: ".", defaults: { lang: "pt" } })}\n`,
+    );
+    // doctor reads the default on every run — it must refuse, not cast.
+    const d = run(["doctor", "--workspace", dir]);
+    expect(d.code).toBe(1);
+    expect(d.stderr).toContain("config error");
+    expect(d.stderr).toContain('defaults.lang "pt" is not a contract lang');
+    expect(d.stderr).toContain("allowed: en, es, fr");
+    // The same resolution home serves entity — one check, every consumer.
+    const e = run(["entity", "--json", "--workspace", dir]);
+    expect(e.code).toBe(1);
+    expect(e.stderr).toContain('defaults.lang "pt" is not a contract lang');
+  });
+
   it("reports the loaded flavor on its one line (#565)", () => {
     const dir = workspaceCopy();
     const person = run(["doctor", "--workspace", dir]);

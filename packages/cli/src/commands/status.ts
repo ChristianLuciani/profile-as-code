@@ -668,7 +668,9 @@ export async function runStatus(args: StatusArgs): Promise<number> {
 
   const data = {
     ...reportDataOf(filtered, args, publication),
-    ...(narrative.length > 0 ? { narrative } : {}),
+    // #583: always present — an empty array says "no targeted surface (or the
+    // filter matched none)", never "the axis was not computed".
+    narrative,
   };
   if (isJsonMode()) return report("status", true, EXIT.OK, { data });
 

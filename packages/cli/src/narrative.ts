@@ -12,7 +12,7 @@
  */
 
 import type { LoadedProfile } from "@profile-as-code/core";
-import { targetedSurfaces } from "./publication.js";
+import { hasNarrativeText, targetedSurfaces } from "./publication.js";
 
 export interface NarrativeCoverageFinding {
   code: "check/narrative-coverage";
@@ -25,9 +25,6 @@ export function narrativeCoverageFindings(profile: LoadedProfile): NarrativeCove
   const claimed = (profile.socialHandles ?? []).filter((handle) => handle.status === "claimed");
   if (claimed.length === 0) return [];
   const targeted = new Set(targetedSurfaces(profile));
-  const withText = new Set<string>();
-  for (const bio of profile.bios ?? []) withText.add(bio.platform);
-  for (const headline of profile.headlines ?? []) withText.add(headline.platform);
 
   const byPlatform = new Map<string, string[]>();
   for (const handle of claimed) {
@@ -38,7 +35,7 @@ export function narrativeCoverageFindings(profile: LoadedProfile): NarrativeCove
 
   const findings: NarrativeCoverageFinding[] = [];
   for (const [platform, handles] of [...byPlatform].sort(([a], [b]) => a.localeCompare(b))) {
-    if (!targeted.has(platform) || withText.has(platform)) continue;
+    if (!targeted.has(platform) || hasNarrativeText(profile, platform)) continue;
     findings.push({
       code: "check/narrative-coverage",
       severity: "warn",

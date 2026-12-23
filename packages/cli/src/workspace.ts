@@ -12,6 +12,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { LANGS } from "./contract.js";
 
 /**
  * The workspace product name (SPEC §9 terminology) — the SSOT repo a user
@@ -316,5 +317,16 @@ export function readEnginePascorcSources(
 
 export function defaultsLang(pascorc: Pascorc, requested?: string): "en" | "es" | "fr" {
   if (requested !== undefined) return requested as "en" | "es" | "fr";
-  return pascorc.defaults?.lang ?? "en";
+  const stored = pascorc.defaults?.lang;
+  if (stored === undefined) return "en";
+  // A hand-edited .pascorc can carry any string — the interface type is not a
+  // runtime check. Fail closed at the ONE resolution home so every command
+  // that reads the default (doctor, status, entity, build, fact-present)
+  // inherits it, with the config error class (exit 1), not the usage class.
+  if (!LANGS.includes(stored)) {
+    throw new ConfigError(
+      `.pascorc defaults.lang "${stored}" is not a contract lang (allowed: ${LANGS.join(", ")})`,
+    );
+  }
+  return stored;
 }

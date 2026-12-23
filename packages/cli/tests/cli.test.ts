@@ -1098,6 +1098,25 @@ describe("pasco init (scaffold)", () => {
     expect(r.stderr).toContain("pasco migrate --facts-dir");
     expect(existsSync(join(dir, "facts"))).toBe(false);
   });
+
+  it("the next: line declares the cycle order — validate, build, check, status (#578)", () => {
+    for (const [args, surface] of [
+      [["init"], "github-readme"],
+      [["init", "--flavor", "brand"], "github-org"],
+    ] as const) {
+      const r = run([...args, join(tempDir(), "ws")]);
+      expect(r.code).toBe(0);
+      const next = r.stdout.split("\n").find((l) => l.includes("next:")) ?? "";
+      expect(next).toContain("pasco validate");
+      expect(next).toContain(`pasco build ${surface}`);
+      expect(next).toContain("pasco check");
+      expect(next).toContain("pasco status");
+      // The declared order IS the cycle order: check runs LAST, after build.
+      expect(next.indexOf("pasco validate")).toBeLessThan(next.indexOf("pasco build"));
+      expect(next.indexOf("pasco build")).toBeLessThan(next.indexOf("pasco check"));
+      expect(next.indexOf("pasco check")).toBeLessThan(next.indexOf("pasco status"));
+    }
+  });
 });
 
 describe("pasco refine (partial: template + record)", () => {
