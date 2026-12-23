@@ -2051,8 +2051,11 @@ violation. Every violation carries `{ path, message, hint?, expected?, actual? }
 human line renders `  <path>: <message> — <hint>` when a hint exists. The line
 shape has ONE owner — core's `refusalLine(issue)`, used by
 `SchemaValidationError.message` and the CLI render alike — and a command prints
-a refusal once: short header plus violation lines, never the multi-line message
-next to the violations array. The
+a refusal once: the header from core's `schemaRefusalHeader(count)`
+(`schema validation failed (D12 fail-on-schema) — N violation(s)`, also the
+opening of `SchemaValidationError.message`) plus the violation lines, never the
+multi-line message next to the violations array. A schema refusal carries
+`error.kind: "schema"` on every command surface. The
 verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
 (D12).
 
@@ -2213,7 +2216,9 @@ projection only, and the pinned scores in `cite.test.ts` guard it.
 labels/details branch on `flavor` — the wording #577 adds is strings only,
 never predicates or weights; score predicates that already branched on flavor
 before this change (the `geo/structured-person` field set) are pre-existing
-and untouched. A brand workspace never reads person vocabulary: "the person"
+and untouched. The check IDs are frozen machine keys — `geo/structured-person`
+keeps its person-era id so `--json` consumers never break; the flavor
+vocabulary lives in `label`/`detail`, never in the id. A brand workspace never reads person vocabulary: "the person"
 becomes "this identity", "dates/roles/papers" becomes the facts a brand
 declares (dates, handles, claims), and the DOI/ORCID line names what a brand
 has (`press[]`, `credentials[]`, `artifacts[]`). A brand that declares

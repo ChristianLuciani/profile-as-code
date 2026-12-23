@@ -4,7 +4,13 @@
  */
 
 import type { GeoSection, LoadedProfile } from "@profile-as-code/core";
-import { geoCheck, LoadError, load, SchemaValidationError } from "@profile-as-code/core";
+import {
+  geoCheck,
+  LoadError,
+  load,
+  SchemaValidationError,
+  schemaRefusalHeader,
+} from "@profile-as-code/core";
 import { reconciledDrift } from "../drift-reconcile.js";
 import { ENGINE_UPGRADE_COMMAND } from "../engine-gate.js";
 import { EXIT } from "../exit.js";
@@ -76,7 +82,7 @@ export function runValidate(args: ValidateArgs): number {
       return report("validate", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
           ...(hint === null ? {} : { hint }),
         },

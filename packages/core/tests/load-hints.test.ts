@@ -103,6 +103,15 @@ describe("enum refusals name ONE nearest value, never the list (#569)", () => {
     if (Array.isArray(expected)) expect(expected.length).toBeGreaterThan(8);
   });
 
+  it("still raises SchemaValidationError for a bigint actual — JSON.stringify would throw (#598 pass 4 F5)", () => {
+    const issues = violationsOf({
+      identity: { name: "X" },
+      socialHandles: [{ platform: 10n, handle: "h", status: "claimed" }],
+    });
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe("Invalid option: 10 is not one of the declared values");
+  });
+
   it("keeps the inline list for small enums and still suggests a typo", () => {
     const typo = violationsOf({
       identity: { name: "X", links: [{ url: "https://example.com", role: "identty" }] },
@@ -224,6 +233,9 @@ describe("the nearest-value gate is deterministic (#569)", () => {
     // that is a prefix still suggests — g → gmb (nearest by distance among the
     // prefix matches)
     expect(nearestEnumValue("g", ["gmb", "github-org"])).toBe("gmb");
+    // ties break by enum order — the first candidate at the minimal distance
+    // wins (#598 pass 4 F4)
+    expect(nearestEnumValue("abcd", ["abce", "abcf"])).toBe("abce");
     // neither a prefix nor inside the typo zone (or empty): no suggestion
     expect(nearestEnumValue("myspace", values)).toBeNull();
     expect(nearestEnumValue("fb", values)).toBeNull();

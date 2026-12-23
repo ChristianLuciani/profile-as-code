@@ -80,24 +80,24 @@ function editDistance(a: string, b: string): number {
  * even when a candidate is within distance 2). The PREFIX rule carries no
  * length guard: a short typing that is a prefix still suggests (`g` → `gmb`).
  * A value that is neither a prefix of any candidate nor inside the typo zone
- * gets NO suggestion (`myspace`, `fb`). Ties break by enum order. Exported so
+ * gets NO suggestion (`myspace`, `fb`). Ties break by enum order — the first
+ * candidate at the minimal distance wins. Exported so
  * the gate is pinned by a test.
  */
 export function nearestEnumValue(typed: string, values: readonly string[]): string | null {
   const value = typed.toLowerCase();
   if (value.length === 0) return null;
-  let best: { candidate: string; distance: number; index: number } | null = null;
-  for (const [index, candidate] of values.entries()) {
+  // Ties break by enum order because the loop walks values in order and the
+  // first candidate at the minimal distance wins (#598 pass 4 F4: the old
+  // `index < best.index` clause was unreachable — indices only increase).
+  let best: { candidate: string; distance: number } | null = null;
+  for (const candidate of values) {
     const lowered = candidate.toLowerCase();
     const distance = editDistance(value, lowered);
     const close = lowered.startsWith(value) || (distance <= 2 && value.length >= 4);
     if (!close) continue;
-    if (
-      best === null ||
-      distance < best.distance ||
-      (distance === best.distance && index < best.index)
-    ) {
-      best = { candidate, distance, index };
+    if (best === null || distance < best.distance) {
+      best = { candidate, distance };
     }
   }
   return best === null ? null : best.candidate;
@@ -182,11 +182,19 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
       // A non-string actual still draws zod's raw message, which embeds the
       // whole list — the same inline dump the string branch caps. The no-dump
       // rule is about the enum's size, not the value's type, so cap it here too.
+      // JSON.stringify throws on cyclic values and bigints — the refusal path
+      // must still raise SchemaValidationError, never a TypeError (#598 pass 4 F5)
+      let rendered: string;
+      try {
+        rendered = JSON.stringify(actual) ?? String(actual);
+      } catch {
+        rendered = String(actual);
+      }
       return withRemedy({
         path,
         message:
           values.length > INLINE_ENUM_LIMIT
-            ? `Invalid option: ${JSON.stringify(actual) ?? String(actual)} is not one of the declared values`
+            ? `Invalid option: ${rendered} is not one of the declared values`
             : issue.message,
         expected: values,
       });
@@ -246,6 +254,16 @@ function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): Sc
 }
 
 /**
+ * The ONE owner of the refusal header (#598 pass 4 F2):
+ * `schema validation failed (D12 fail-on-schema) — N violation(s)`. Every
+ * command prints it through this helper and `SchemaValidationError.message`
+ * opens with it — one header string, not one literal per command.
+ */
+export function schemaRefusalHeader(violationCount: number): string {
+  return `schema validation failed (D12 fail-on-schema) — ${violationCount} violation(s)`;
+}
+
+/**
  * The ONE owner of the refusal line shape (#569; review #598 pass 3 F1):
  * `  <path>: <message> — <hint>`. `SchemaValidationError.message` assembles
  * with it and the CLI's report() renders `violations[]` with it — two
@@ -266,8 +284,7 @@ export class SchemaValidationError extends LoadError {
 
   constructor(issues: readonly SchemaIssue[]) {
     super(
-      `profile.schema.json validation failed (D12 fail-on-schema) — ${issues.length} violation(s):\n` +
-        issues.map((i) => refusalLine(i)).join("\n"),
+      `${schemaRefusalHeader(issues.length)}:\n` + issues.map((i) => refusalLine(i)).join("\n"),
     );
     this.name = "SchemaValidationError";
     this.issues = issues;

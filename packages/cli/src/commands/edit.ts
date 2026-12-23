@@ -46,6 +46,7 @@ import {
   load,
   PLATFORMS,
   SchemaValidationError,
+  schemaRefusalHeader,
   structuredData,
 } from "@profile-as-code/core";
 import {
@@ -751,7 +752,7 @@ function failLoad(err: unknown): number {
     return report("edit", false, EXIT.FAIL, {
       error: {
         kind: "schema",
-        message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+        message: schemaRefusalHeader(err.issues.length),
         violations: [...err.issues],
       },
     });
@@ -1059,7 +1060,7 @@ export function runEdit(args: EditArgs): number {
                 // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
                 message:
                   err instanceof SchemaValidationError
-                    ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+                    ? schemaRefusalHeader(err.issues.length)
                     : err.message,
                 ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
               },
@@ -1299,7 +1300,7 @@ function runCreate(args: EditArgs): number {
           // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
           message:
             err instanceof SchemaValidationError
-              ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+              ? schemaRefusalHeader(err.issues.length)
               : err.message,
           ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
         },

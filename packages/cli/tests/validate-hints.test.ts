@@ -62,6 +62,9 @@ describe("pasco validate renders the refusal contract (#569)", () => {
       "  identity.links.0.url: Invalid string: must match pattern /^https?:\\/\\// — use identity.email (a contact address is a field, not a link)\n",
     );
     expect(res.stderr).toContain("  identity.definition.en: Too big: 179 > 160 characters\n");
+    // one print per refusal (#598 pass 4 F3): each violation line appears once
+    expect(res.stderr.match(/socialHandles\.0\.platform:/g) ?? []).toHaveLength(1);
+    expect(res.stderr.match(/identity\.links\.0\.url:/g) ?? []).toHaveLength(1);
   });
 
   it("carries hint/expected/actual in --json so a consumer never parses prose", () => {

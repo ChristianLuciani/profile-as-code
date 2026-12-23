@@ -1494,6 +1494,8 @@ describe("pasco edit — the answer-engine surface (#435)", () => {
     expect(write.code).toBe(1);
     expect(write.stderr).toContain("validation failed");
     expect(write.stderr).toContain("Too big");
+    // one print per refusal (#598 pass 4 F3): the violation line appears once
+    expect(write.stderr.match(/Too big/g) ?? []).toHaveLength(1);
   });
 
   it("lists the new addresses under their blocks, built by the same constructors", () => {

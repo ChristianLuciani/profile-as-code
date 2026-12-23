@@ -167,6 +167,7 @@ export {
   normalizeProfile,
   refusalLine,
   SchemaValidationError,
+  schemaRefusalHeader,
   validateProfile,
 } from "./load.js";
 export type { CollectMediaOptions, ManifestEntry, MediaAsset, MediaBundle } from "./media.js";

@@ -30,6 +30,7 @@ import {
   LoadError,
   load,
   SchemaValidationError,
+  schemaRefusalHeader,
   textOf,
 } from "@profile-as-code/core";
 import { parseCalendarDate, UsageError } from "../contract.js";
@@ -217,11 +218,11 @@ function loadOrReport(
       return {
         fail: report(command, false, EXIT.FAIL, {
           error: {
-            kind: "load",
+            kind: err instanceof SchemaValidationError ? "schema" : "load",
             // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
             message:
               err instanceof SchemaValidationError
-                ? `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`
+                ? schemaRefusalHeader(err.issues.length)
                 : err.message,
             ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
           },
