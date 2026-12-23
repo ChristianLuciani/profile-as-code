@@ -1530,6 +1530,178 @@ check(
   },
 );
 
+check("a wrap join never crosses a table row (pass 16, F1)", () => {
+  // Reviewer probes P1a/P1b/P1c: the wrap joins (down `logical`, above) had no
+  // table-row boundary guard — GFM parses each row separately, so a code span
+  // cannot cross rows, and the joined string fabricated a command token that
+  // exists in no render and cleared a bare claim. Pre-fix all three probes
+  // gave findings=[]; the fix guards both join stacks with !tableRow on either
+  // side.
+  const down = [
+    "| H1 | H2 | H3 |",
+    "|----|----|----|",
+    "| M7 | cerrado | ver `pasco",
+    "| M8 | doctor` |",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", down)
+      .findings.map((f) => f.line)
+      .join(","),
+    "3",
+    "P1a: the claim row is seen",
+  );
+  const downAfter = [
+    "| H1 | H2 | H3 |",
+    "|----|----|----|",
+    "| M7 | cerrado | ver `pasco",
+    "doctor` y sigue",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", downAfter)
+      .findings.map((f) => f.line)
+      .join(","),
+    "3",
+    "P1b: the join does not cross the table edge into the next paragraph",
+  );
+  const above = [
+    "| H1 | H2 | H3 |",
+    "|----|----|----|",
+    "| M7 | ver `pasco | x |",
+    "| M8 | cerrado | doctor` |",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", above)
+      .findings.map((f) => f.line)
+      .join(","),
+    "4",
+    "P1c: the above-join is guarded too",
+  );
+  // controls: the quote-edge refusal (pass 11, F3) and the legal prose wrap
+  // (pass 3, F8) are unchanged — the defect was isolated to the table boundary.
+  const quoteEdge = ["El hito está cerrado según `pasco", "> doctor` en el repo."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", quoteEdge)
+      .findings.map((f) => f.line)
+      .join(","),
+    "1",
+    "quote edge still refused",
+  );
+  const prose = ["El hito está cerrado según `docs/", "ROADMAP.md` en el repo."].join("\n");
+  equal(scan("docs/ROADMAP.md", prose).findings.length, 0, "legal prose wrap still clears");
+});
+
+check("the quote citation pool stops at quoted table rows and list items (pass 16, F2)", () => {
+  // Reviewer probes P2a/P2b: the paragraph walk stopped only at empty `>`
+  // lines, so it crossed quoted tables and quoted list items — block boundaries
+  // per GFM/CommonMark — and a citation inside one cleared a bare claim in the
+  // adjacent quoted paragraph (against the pass-9 F3 invariant). Pre-fix both
+  // probes gave findings=[]; the walk now stops at table rows and list markers.
+  const table = [
+    "> | H1 | H2 |",
+    "> |----|----|",
+    "> | M7 | ver #532 |",
+    "> | M8 | buffer |",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", table)
+      .findings.map((f) => f.line)
+      .join(","),
+    "5",
+    "P2a: the table citation does not cross",
+  );
+  const items = [
+    "> - item con cita `docs/ROADMAP.md`",
+    "> - item buffer",
+    "> - item buffer",
+    "> - item con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", items)
+      .findings.map((f) => f.line)
+      .join(","),
+    "4",
+    "P2b: each item is its own block",
+  );
+  // controls: the empty `>` line still bounds the paragraph (pass 9, F3), and
+  // a citation on an item's own marker line still clears its continuation
+  // (same block — the walk includes the opener, then stops).
+  const emptyLine = [
+    "> párrafo con cita `docs/ROADMAP.md`",
+    ">",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", emptyLine)
+      .findings.map((f) => f.line)
+      .join(","),
+    "3",
+    "empty `>` line still bounds the paragraph",
+  );
+  const sameItem = [
+    "> - item con cita `docs/ROADMAP.md`",
+    ">   continuación con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", sameItem).findings.length,
+    0,
+    "same-item citation still clears its continuation",
+  );
+});
+
+check("generated content is not prose for the citation pool (pass 16, F3)", () => {
+  // Reviewer probe P3: gen: content lines exited via `if (inGen) continue`
+  // without a disposition mark, so they read as "prose" to the pool and a
+  // citation inside a quoted gen: block cleared a bare claim (against pass 5
+  // F3, reiterated in pass 15 F2). Pre-fix findings=[]; the inGen skip now
+  // marks disposition "gen" and the pool reads prose marks only.
+  const source = [
+    "> <!-- gen:demo -->",
+    "> contenido con `docs/ROADMAP.md`",
+    "> <!-- /gen -->",
+    "> párrafo buffer sin cita",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", source)
+      .findings.map((f) => f.line)
+      .join(","),
+    "5",
+    "the gen-content citation does not clear",
+  );
+  // control: the same citation in quoted prose (no gen block) still clears
+  // legally via the pool — the defect was isolated to the missing mark.
+  const control = [
+    "> párrafo con cita `docs/ROADMAP.md`",
+    "> párrafo buffer sin cita",
+    "> prosa quoted con claim cerrado",
+  ].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", control).findings.length,
+    0,
+    "prose citation still clears via the pool",
+  );
+});
+
+check("the line above is read literally across container edges (pass 16, F5, declared)", () => {
+  // Reviewer probe P4: a citation on a QUOTED line above a TOP-LEVEL claim
+  // clears via the base case ([aboveRaw]) — rule 10's literal text ("the line
+  // or the one above it") allows it, while the pass-11 F3 rationale (container
+  // edges are block boundaries) reads against it: class 2, two legitimate
+  // readers. Declared resolution (header): the line above is read LITERALLY —
+  // real provenance on the adjacent line counts across container edges; the
+  // pass-11 F3 guards scope to the wrap JOINS, which would otherwise fabricate
+  // a token that exists in no render (the base case fabricates nothing). This
+  // pin documents the declared reading; bounding the base case to the same
+  // block is a decision, not a default. 0 live impact either way.
+  const source = ["> ver `docs/ROADMAP.md` aquí", "el issue está cerrado."].join("\n");
+  equal(
+    scan("docs/ROADMAP.md", source).findings.length,
+    0,
+    "declared: the literal line above clears",
+  );
+});
+
 if (failures > 0) {
   console.log(`state-claims self-test: FAIL (${failures})`);
   process.exit(1);

@@ -76,7 +76,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     that contradicted this declaration and flagged legitimate dated
  *     citations). Pass 11, F4: this list is MIRRORED in AGENTS.md rule 10 —
  *     the two surfaces agree today and a mechanical drift guard between them
- *     is an open declared trade-off (the PR body carries it);
+ *     is an open declared trade-off (the PR body carries it). Pass 16, F4:
+ *     the same open trade-off covers the GATED-SURFACES list — CHECK_SURFACES
+ *     is mirrored in this header's prose and in the ci.yml step comment (plus
+ *     the PR body table); the copies agree today and a drift guard between
+ *     prose copies is not mechanical, so the mirror is declared, not guarded;
  *   - the emoji heuristic cannot yet tell a STATUS table from a COMPARISON
  *     table (a "✅ Native" feature cell reads like a status row) — the
  *     TOML-SUPPORT.md findings are comparison cells, and refining the
@@ -129,6 +133,32 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  *     inside a double-backtick span (even tick parity) does not join and is
  *     refused — 0 live occurrences; widening the parity-based join guards of
  *     passes 10/11/12 is a decision, not a default.
+ *   - block boundaries after pass 16 (F1–F3): a wrap join never touches a
+ *     TABLE ROW on either side (GFM parses rows separately — a code span
+ *     cannot cross them, and the joined string would fabricate a token that
+ *     exists in no render); the blockquoteCites paragraph walk stops at
+ *     quoted table rows and quoted list-item markers (each row / each item is
+ *     its own block), with the declared lexical residual that a marker-less
+ *     continuation pools with its item without indent analysis; and gen:
+ *     content lines carry a "gen" disposition mark, so the citation pool
+ *     reads prose marks only — completing the pass-15 one-home unification.
+ *     Measured at `819a953`: 2 odd-tick lines containing `|` (docs/SPEC.md
+ *     prose JSON spans, no status word or emoji on them), 1 quoted table
+ *     (docs/USER-GUIDE.md on-ramps, no status words in its rows or adjacent
+ *     paragraphs), zero quoted list lines, zero quoted gen: markers — zero
+ *     live occurrences; the `--report` output is byte-identical to the
+ *     pass-9 baseline. The down/above join-guard stacks remain mirrored
+ *     copies — unifying them behind one shared boundary predicate is a
+ *     declared open compression (a direction parameter would damp two
+ *     domains with different evidence available), not a default.
+ *   - the line above is read LITERALLY (pass 16, F5, declared class-2
+ *     resolution): real provenance on the line or the one above it counts
+ *     across container edges, per rule 10's text; the pass-11 F3 boundary
+ *     guards scope to the wrap JOINS, which would otherwise fabricate a
+ *     token that exists in no render — the base case fabricates nothing.
+ *     Bounding the base case to the same block is a decision, not a default
+ *     (0 live impact either way: the only quoted status line in the corpus
+ *     clears by its own line).
  *   - a false positive costs one edit — add the citation the line was missing —
  *     which is the behaviour the rule wants anyway;
  *   - the gate reads text, never truth: it cannot tell a cited claim from a
@@ -265,18 +295,34 @@ function hasProvenance(line, tracked) {
  *  citation in quoted paragraph A must not clear a bare claim in quoted
  *  paragraph B. The old walk crossed empty `>` lines and pooled the whole
  *  contiguous block. */
-function blockquoteCites(lines, index, tracked, disposition) {
+function blockquoteCites(lines, index, tracked, disposition, tableRow) {
   const quoteContent = (line) => line.replace(/^(\s*>\s?)+/, "").trim();
+  // Pass 16, F2: a quoted TABLE ROW or a quoted LIST-ITEM MARKER opens its own
+  // block per GFM/CommonMark — the paragraph walk stops there, like the empty
+  // `>` line (pass 9, F3), so a citation inside a quoted table or a quoted
+  // list item cannot clear a bare claim in the adjacent quoted paragraph
+  // (reviewer probes P2a/P2b). Declared residual: the walk is lexical — no
+  // indent analysis — so a marker-less continuation pools with its item
+  // whatever its indent (measured at `819a953`: zero quoted list lines in the
+  // corpus, so zero live occurrences).
+  const startsBlock = (j) =>
+    tableRow[j] === true || LIST_MARKER.test(lines[j].replace(/^(\s*>\s?)+/, ""));
   let start = index;
-  while (start > 0 && /^\s*>/.test(lines[start - 1]) && quoteContent(lines[start - 1]) !== "")
+  while (start > 0 && /^\s*>/.test(lines[start - 1]) && quoteContent(lines[start - 1]) !== "") {
+    if (startsBlock(start)) break; // this line opens its own block — never look back past it
+    if (tableRow[start - 1]) break; // a table row is its own block — never crossed
     start -= 1;
+    if (startsBlock(start)) break; // our own block's opener (a list marker) is included, then stop
+  }
   let end = index;
   while (
     end + 1 < lines.length &&
     /^\s*>/.test(lines[end + 1]) &&
     quoteContent(lines[end + 1]) !== ""
-  )
+  ) {
+    if (startsBlock(end + 1)) break; // the next line opens a new block
     end += 1;
+  }
   // Pass 5, F3: citations inside a fenced example within the quote do not
   // clear the paragraph — the pool is built from prose lines only.
   // Pass 15, F2: the pool reads the main loop's per-line DISPOSITION marks —
@@ -551,6 +597,13 @@ export function scanSurface(file, source, tracked) {
       // below (pass 8, F4) still refuses via firstTickNext < 0.
       nextTicks >= 1 &&
       i + 1 < lines.length &&
+      // Pass 16, F1: a wrap join never touches a TABLE ROW — GFM parses each
+      // row separately, so a code span cannot cross rows (or the table edge);
+      // the joined string would fabricate a token that exists in no render and
+      // clear a bare claim (reviewer probes P1a/P1b). The mirrored above-join
+      // carries the same guard below.
+      !tableRow[i] &&
+      !tableRow[i + 1] &&
       fenceOpen(nextStripped) === null &&
       indentOf(nextStripped) < 4 &&
       !quoteEdge &&
@@ -695,7 +748,14 @@ export function scanSurface(file, source, tracked) {
       continue;
     }
 
-    if (inGen) continue; // generated: re-derived by a script, never typed
+    if (inGen) {
+      // Pass 16, F3: generated content is NOT prose — mark it so the
+      // blockquoteCites pool (which reads prose marks only, pass 15 F2)
+      // cannot pool a citation that lives inside a gen: block. Generated:
+      // re-derived by a script, never typed.
+      disposition[i] = "gen";
+      continue;
+    }
     // A table header names the columns, not a state — but ONLY a real header:
     // the current line must be a table row and the next a FULL separator row
     // that carries pipes (a bare `---` divider is not a GFM delimiter —
@@ -737,6 +797,10 @@ export function scanSurface(file, source, tracked) {
       // parity, so an even-tick claim line no longer refuses a legal wrap.
       ticks >= 1 &&
       i > 0 &&
+      // Pass 16, F1 (mirrored): the above-join never touches a table row
+      // either — same fabrication risk across the row boundary (probe P1c).
+      !tableRow[i] &&
+      !tableRow[i - 1] &&
       fenceOpen(quoteStripped) === null &&
       !aboveQuoteEdge &&
       !aboveListEdge &&
@@ -761,7 +825,8 @@ export function scanSurface(file, source, tracked) {
   // lines get the paragraph-scope check against the machine's own marks (one
   // home for fence state); the rest are findings directly.
   for (const i of candidates) {
-    if (/^\s*>/.test(lines[i]) && blockquoteCites(lines, i, tracked, disposition)) continue;
+    if (/^\s*>/.test(lines[i]) && blockquoteCites(lines, i, tracked, disposition, tableRow))
+      continue;
     findings.push({ file, line: i + 1, text: lines[i].trim().slice(0, 160) });
   }
 
