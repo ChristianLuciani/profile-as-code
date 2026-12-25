@@ -41,11 +41,13 @@
  * this code scores the ratio again.
  */
 
+import { byteOrder } from "./byte-order.js";
 import { driftCheck } from "./drift.js";
 import { linksWithRole, sameAsUrls, structuredData } from "./structured-data.js";
 import type {
   GeoBasisVersion,
   GeoCheck,
+  GeoGap,
   GeoReport,
   GeoSection,
   Lang,
@@ -158,8 +160,12 @@ function semanticAnchors(profile: Profile): SemanticAssociationCoverage {
  *   3. declared a realization only → the mirror of case 2: same non-eligibility, different
  *                                    reason (a realization indicates the entity indirectly)
  */
-function identityAuthorityDetail(profile: Profile): string {
+function identityAuthorityDetail(profile: Profile, isBrand: boolean): string {
   const identity = profile.identity;
+  // #577: the wording addresses the flavor — a brand is "this identity",
+  // never "you". The predicate (which links are eligible) never branches.
+  // isBrand arrives from geoCheck (which derives it once) — one flavor
+  // derivation in the module, not one per function.
   const declared = linksWithRole(identity, "identity");
   if (declared.length > 0) {
     // Unreachable by construction (`entityId` returns the first declared link's url, and
@@ -171,12 +177,12 @@ function identityAuthorityDetail(profile: Profile): string {
 
   const aggregators = linksWithRole(identity, "aggregator");
   if (aggregators.length > 0) {
-    return `no role: identity link — ${aggregators.length} aggregator link(s) declared (${aggregators.join(", ")}) are NOT eligible for @id: an aggregator lists references to the entity, it does not describe it. Mark your own page (or profile) role: identity instead.`;
+    return `no role: identity link — ${aggregators.length} aggregator link(s) declared (${aggregators.join(", ")}) are NOT eligible for @id: an aggregator lists references to the entity, it does not describe it. ${isBrand ? "Mark the page that represents this identity with" : "Mark your own page (or profile)"} role: identity instead.`;
   }
 
   const realizations = linksWithRole(identity, "realization");
   if (realizations.length > 0) {
-    return `no role: identity link — all ${realizations.length} link(s) are role: realization (they indicate the entity, not are it). Mark the one that represents you role: identity to make the entity citable.`;
+    return `no role: identity link — all ${realizations.length} link(s) are role: realization (they indicate the entity, not are it). ${isBrand ? "Mark the one that represents this identity with" : "Mark the one that represents you"} role: identity to make the entity citable.`;
   }
 
   return "no links declared — add the page that represents this entity with role: identity to make it citable";
@@ -303,7 +309,14 @@ function definitionFailures(profile: Profile): string[] {
  *  string or a langMap — the issue's "(location/role)" wording). Nothing is
  *  invented: both count ONLY when declared. The `identity.links[]` roles
  *  (identity/realization/aggregator, v1.6) are a DIFFERENT kind of role and
- *  never count here. */
+ *  never count here.
+ *
+ *  #576 decision, recorded so the next reader does not re-open it blindly:
+ *  definition PROSE never counts — a definition that mentions the country is
+ *  not a qualifier. The predicate reads declared fields only (offline
+ *  determinism: no prose parsing, no model, no network), and the unmet
+ *  message names exactly those fields, so the remedy and the predicate
+ *  cannot disagree. */
 export function disambiguationQualifiers(profile: Profile): string[] {
   const out: string[] = [];
   const location = profile.identity.location;
@@ -364,8 +377,33 @@ export function geoSection(label: string, detail: string, subset: GeoCheck[]): G
   };
 }
 
+/**
+ * The three highest-weight unmet gaps (#577, SPEC §8) — a projection of the
+ * checks already computed, never a new metric and never a second score.
+ * UNMET = applicable and `score < 1` (a partially met check is still a gap —
+ * `sameAs` at 1/5 is one); an N/A code carries no weight, so it is excluded.
+ * Ordered by declared weight descending (never by recoverable points — the
+ * #577 contract is the highest-weight unmet gaps), ties by score ascending
+ * (the larger gap first) then code ascending in byte order (byte-order.ts —
+ * the one home of text-order comparisons; SPEC §15.3 names the code-unit
+ * choice) — deterministic, no clock, no model. Exported
+ * so the ordering is pinned by a test.
+ */
+export function projectNextGaps(checks: readonly GeoCheck[]): GeoGap[] {
+  return checks
+    .filter((check) => check.applicable !== false && check.score < 1)
+    .sort((a, b) => b.weight - a.weight || a.score - b.score || byteOrder(a.code, b.code))
+    .slice(0, 3)
+    .map((check) => ({ code: check.code, weight: check.weight, detail: check.detail }));
+}
+
 export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
   const identity = profile.identity;
+  // #577: the wording added here branches on the flavor — strings only, never
+  // predicates or weights; score branches that already read the flavor
+  // (structured-person below) are pre-existing and untouched (score arithmetic
+  // is pinned by cite.test.ts and must not move).
+  const isBrand = profile.flavor === "brand";
   const conflicts = driftCheck(profile).filter((issue) => CONFLICT_CODES.has(issue.code));
 
   const targets = targetedPlatforms(profile);
@@ -453,7 +491,7 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       detail:
         sd.fields.id !== undefined
           ? `@id = ${sd.fields.id} (from the role: identity link)`
-          : identityAuthorityDetail(profile),
+          : identityAuthorityDetail(profile, isBrand),
     },
     {
       code: "geo/sameas-links",
@@ -475,8 +513,11 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
     },
     {
       code: "geo/structured-person",
-      label:
-        "Entity fields beyond the minimum (photo/location/jobTitle — logo/description/foundingDate for brand)",
+      // #577: the label names the flavor's own field set — a brand reads its
+      // fields, a person reads theirs (the detail below already branched).
+      label: isBrand
+        ? "Entity fields beyond the minimum (logo/description/foundingDate)"
+        : "Entity fields beyond the minimum (photo/location/jobTitle)",
       // Paired with `geo/entity-id` above: the two together carry the entity-identity
       // budget that this check alone held before v1.6 (#103).
       weight: 0.04,
@@ -494,20 +535,18 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       // every pre-v1.10 person score (a pinned contract: `cite.test` pins the GEO
       // score) — an additive field must never shrink a published number. It is still
       // NAMED in the detail below and measured by the readiness completeness ratio.
-      score:
-        profile.flavor === "brand"
-          ? (Number(Boolean(sd.fields.logo)) +
-              Number(Boolean(sd.fields.description)) +
-              Number(Boolean(sd.fields.foundingDate))) /
-            3
-          : (Number(Boolean(sd.fields.image)) +
-              Number(Boolean(sd.fields.address)) +
-              Number(Boolean(sd.fields.jobTitle))) /
-            3,
-      detail:
-        profile.flavor === "brand"
-          ? `logo: ${sd.fields.logo ? "yes" : "no"} · description(definition|mission): ${sd.fields.description ? "yes" : "no"} · foundingDate: ${sd.fields.foundingDate ? "yes" : "no"}`
-          : `photo: ${sd.fields.image ? "yes" : "no"} · location: ${sd.fields.address ? "yes" : "no"} · jobTitle: ${sd.fields.jobTitle ? "yes" : "no"} · description(optional): ${sd.fields.description ? "yes" : "no"}`,
+      score: isBrand
+        ? (Number(Boolean(sd.fields.logo)) +
+            Number(Boolean(sd.fields.description)) +
+            Number(Boolean(sd.fields.foundingDate))) /
+          3
+        : (Number(Boolean(sd.fields.image)) +
+            Number(Boolean(sd.fields.address)) +
+            Number(Boolean(sd.fields.jobTitle))) /
+          3,
+      detail: isBrand
+        ? `logo: ${sd.fields.logo ? "yes" : "no"} · description(definition|mission): ${sd.fields.description ? "yes" : "no"} · foundingDate: ${sd.fields.foundingDate ? "yes" : "no"}`
+        : `photo: ${sd.fields.image ? "yes" : "no"} · location: ${sd.fields.address ? "yes" : "no"} · jobTitle: ${sd.fields.jobTitle ? "yes" : "no"} · description(optional): ${sd.fields.description ? "yes" : "no"}`,
     },
     {
       code: "geo/semantic-anchors",
@@ -521,13 +560,22 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
     },
     {
       code: "geo/citable-publications",
-      label: "Publications resolvable via DOI/ORCID",
+      // #577: a brand never reads the academic framing. The predicate still
+      // reads publications[].doi/orcidId for any flavor (schema-allowed,
+      // §17.1) — the brand wording names those FIELDS, not the framing.
+      label: isBrand
+        ? "Declared publications carry a resolvable identifier"
+        : "Publications resolvable via DOI/ORCID",
       weight: 0.04,
       score: publications.length === 0 ? 1 : citablePublications / publications.length,
       detail:
         publications.length === 0
-          ? "no publications"
-          : `${citablePublications}/${publications.length} publications carry a DOI or ORCID`,
+          ? isBrand
+            ? "no publications declared"
+            : "no publications"
+          : isBrand
+            ? `${citablePublications}/${publications.length} declared publications carry a doi/orcidId`
+            : `${citablePublications}/${publications.length} publications carry a DOI or ORCID`,
     },
     {
       code: "geo/evidence-claims",
@@ -694,7 +742,12 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
           case "qualified":
             return `one-word identity disambiguated by the declared ${JSON.stringify(o.qualifier)} in its definition`;
           case "unqualified":
-            return "one-word identity whose definition carries no disambiguating qualifier (location/role) — homonyms cannot be detected offline; declare one in the definition";
+            // #576: the message names the fields the predicate READS —
+            // identity.location and experience[].role titles, for EVERY
+            // flavor (the predicate reads both for every flavor) — never the
+            // definition prose (which the predicate never parses). One
+            // message, so the remedy and the predicate cannot disagree.
+            return "one-word identity whose definition carries no disambiguating qualifier — homonyms cannot be detected offline; declare identity.location (or an experience[].role) and name it in the definition";
         }
       })(),
     },
@@ -712,7 +765,9 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
   const sections: GeoReport["sections"] = {
     factConsistency: geoSection(
       "Fact consistency",
-      "An LLM triangulating platforms must find the same dates/roles/papers.",
+      isBrand
+        ? "An LLM triangulating platforms must find the same dates, handles and claims."
+        : "An LLM triangulating platforms must find the same dates/roles/papers.",
       checks.filter(
         (c) => c.code.startsWith("geo/conflicts") || c.code.startsWith("geo/platform-"),
       ),
@@ -746,7 +801,9 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
     semanticAssociations: {
       ...geoSection(
         "Semantic associations",
-        "The 3–5 anchors an LLM should associate with the person, reinforced across surfaces.",
+        isBrand
+          ? "The 3–5 anchors an LLM should associate with this identity, reinforced across surfaces."
+          : "The 3–5 anchors an LLM should associate with the person, reinforced across surfaces.",
         checks.filter((c) => c.code === "geo/semantic-anchors"),
       ),
       anchors,
@@ -756,7 +813,10 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
       // The v1.10 framing (#289): citability is a DIFFERENT property from
       // consistency, and it is the one a buyer pays for — resolvable claims,
       // sourced answers, a freshness signal, and the honest one-word risk.
-      "Verifiable claims: resolvable DOIs/ORCIDs, evidence[] with sources, sourced answers and the disambiguation risk.",
+      // #577: the brand variant names what a brand declares.
+      isBrand
+        ? "Verifiable claims: press[] mentions, credentials[] and artifacts[] with sources, sourced answers and the disambiguation risk."
+        : "Verifiable claims: resolvable DOIs/ORCIDs, evidence[] with sources, sourced answers and the disambiguation risk.",
       checks.filter(
         (c) =>
           c.code.startsWith("geo/citable") ||
@@ -773,5 +833,14 @@ export function geoCheck(profile: Profile, lang: Lang = "en"): GeoReport {
   // #433: the report states what it is. `basis` is the version of the weights
   // and predicates that produced the number; `measured: false` says the number
   // was NOT observed from citations. Both travel in `--json` (SPEC §8).
-  return { score, sections, checks, basis: GEO_BASIS_VERSION, measured: false };
+  // #577: `nextGaps` projects the report's own unmet checks — same data, no
+  // new metric.
+  return {
+    score,
+    sections,
+    checks,
+    nextGaps: projectNextGaps(checks),
+    basis: GEO_BASIS_VERSION,
+    measured: false,
+  };
 }

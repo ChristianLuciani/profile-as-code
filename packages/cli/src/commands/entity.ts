@@ -34,6 +34,7 @@ import {
   LoadError,
   load,
   SchemaValidationError,
+  schemaRefusalHeader,
   structuredData,
 } from "@profile-as-code/core";
 import { EXIT } from "../exit.js";
@@ -180,7 +181,7 @@ function loadProfile(
         error: report("entity", false, EXIT.FAIL, {
           error: {
             kind: "schema",
-            message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+            message: schemaRefusalHeader(err.issues.length),
             violations: [...err.issues],
           },
         }),

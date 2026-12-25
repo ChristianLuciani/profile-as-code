@@ -493,7 +493,7 @@ declared renderer or an explicit "not implemented yet").
 | Command | Purpose |
 |---|---|
 | `pasco init` | scaffold a profile-data workspace from the template |
-| `pasco validate` | schema (fail) + drift/geo checks (facts warn). Text mode renders one line per GEO code that scored 0, prefixed by its severity tier — `warn: [code] …` is a warning, `info: [geo/freshness]`-style lines are NOTES, never warnings (v1.10 tiers, #322); a code that scored above 0 renders no finding line, and `absent` tier = `warn`. A code with nothing to measure renders one `n/a: [code] …` line instead (§8/#399): it is not a finding — its `score` is not consumed by the overall, so it is neither a warning nor a note. A section in which no code can contribute weight prints `n/a` instead of `0/100`. `--json` carries every check (with its `severity` and `detail`, plus `applicable: false` on an N/A code or section) — a check whose detail holds an anomaly note (future-dated freshness) is always fully visible there. The human report prints the index's basis before the number — `basis: heuristic index over the declared fields (geo-heuristic-v2) — not a measurement of citations` (#433) — and `--json` carries `geo.basis` plus `geo.measured: false` on the report, so no consumer can quote the number as measured citability (§8) |
+| `pasco validate` | schema (fail) + drift/geo checks (facts warn). Text mode renders one line per GEO code that scored 0, prefixed by its severity tier — `warn: [code] …` is a warning, `info: [geo/freshness]`-style lines are NOTES, never warnings (v1.10 tiers, #322); a code that scored above 0 renders no finding line, and `absent` tier = `warn`. A code with nothing to measure renders one `n/a: [code] …` line instead (§8/#399): it is not a finding — its `score` is not consumed by the overall, so it is neither a warning nor a note. A section in which no code can contribute weight prints `n/a` instead of `0/100`. `--json` carries every check (with its `severity` and `detail`, plus `applicable: false` on an N/A code or section) — a check whose detail holds an anomaly note (future-dated freshness) is always fully visible there. The human report prints the index's basis before the number — `basis: heuristic index over the declared fields (geo-heuristic-v2) — not a measurement of citations` (#433) — and `--json` carries `geo.basis` plus `geo.measured: false` on the report, so no consumer can quote the number as measured citability (§8). A schema refusal prints one line per violation — `  <path>: <message> — <hint>` when a hint exists — and `--json` carries each violation as `{ path, message, hint?, expected?, actual? }` (the refusal contract, §7.13). The GEO section ends with one `next:` line naming the three highest-weight unmet gaps (`  next: [geo/sameas-links] (0.12) · …`), and `--json` carries the same list as `geo.nextGaps[]` (`{ code, weight, detail }` entries, §8). Contract: §7.13 |
 | `pasco doctor [--json]` | the **engine · schema · workspace** reading on ONE line (issue #348): the installed CLI version, the profile-contract version this build validates (derived from the schema `$id` by `pnpm gen:zod`, never a literal), the resolved workspace path and whether it loads, plus the `.pascorc` engine requirement, whose state is named in one token: `absent` (nothing was declared — not a pass, even though a requirement-less workspace stays healthy) · `met` · `NOT MET` with the upgrade command · `INVALID` with the syntax problem. Chosen over overloading `--version` because `--version` describes the binary and must work with no workspace, while `doctor` describes the pair. `--json` emits `{ engine: { name, version }, schema: { version }, workspace: { path, valid, error? }, requirement: { declared, met, state, problem?, source? } }` in the standard envelope, `state` being `absent` | `met` | `NOT MET` | `INVALID`. Exit `0` healthy · `1` unhealthy (workspace fails to load, requirement unmet or malformed) · `2` usage. Offline, no clock, no writes. `--contract-delta` (#439) adds the minors between the workspace's declared `contract` floor and the installed contract, each with the fields it added and the surface that reads them (`--json` → `data.contractDelta`, present only with the flag); it reports and never changes the exit code. Contract: §7.6 |
 | `pasco migrate [--json]` | the **schema v2.0 visibility migration** (D27, issue #498): writes `visibility: public` on every `credentials`, `artifacts`, `projects` and `experience` row that lacks the field, so a workspace written under the pre-v2.0 `absent = public` rule keeps its published output. A row that already declares any value is untouched ⇒ idempotent. The write is a **CST insertion** (never a re-serialization): comments, alignment and every existing byte survive; the whole migrated `facts/` goes through the same `load()` gate before the atomic replace under `facts/.pasco-edit.lock`. `achievements` keeps its required field and is never touched. On success with rows migrated it also writes `contract: "2.0"` into the workspace `.pascorc` (creating it if absent), so new rows stay private and a second run cannot republish them. `--json` emits `{ schemaVersion, migrated: [{ file, rows }], rows, missing: [{ block, index, id? }] }`, where `missing` is the post-run residual (empty on success). Exit `0` migrated or already current · `1` load/write failure, or a `>= 2.0`/INVALID contract floor while rows would be rewritten (nothing written) · `2` usage. Contract: §7.6/§18.5 |
 | `pasco build [platform] [--view <name>] [--lang]` | render deterministic base texts. **The artifact source is resolved in ONE fixed order** (`renderArtifact`): an active variant body (#238, written verbatim as the platform artifact) → the platform renderer from the generated renderer map → the shared paste source (#239, a manual-paste surface writes `profiles/<platform>.md`). First match wins; `preview` and `edit --check` read the same tree. `--view` resolves a declared view's platform/lang + fact selection (D22, §21). **Egress (D28, §7.11):** `build` is a publication surface, so a unit that moved `private → public` since the last recorded egress (`@profile-as-code/core`'s `egressManifest` comparison) is a privileged act: the command refuses (exit `1`), prints the exact manifest digest and writes nothing; `--confirm <digest>` authorizes exactly that manifest. Every authorized egress appends one line to `.pasco/egress/audit.log` (operation · digest · `keyId: null` until S503b · timestamp) |
@@ -2043,6 +2043,80 @@ viewer (an access-control product the offline engine cannot authorize); read-tim
 keys (a consumer outside the engine cannot hold one; it would make the bundle
 non-portable); delete-on-revoke (the consumer's copy is already out).
 
+### 7.13 `pasco validate` — the refusal contract (issue #569)
+
+A schema refusal is a contract surface: it names the remedy, not only the
+violation. Every violation carries `{ path, message, hint?, expected?, actual? }`
+— stable `path`, human `message`, optional additive `hint`, and the structural
+`expected`/`actual` a `--json` consumer reads instead of parsing prose,
+carried whenever the issue code exposes them structurally (`invalid_value`,
+`too_big`/`too_small`, `invalid_format`, and `invalid_type`'s expected type);
+a code that exposes none keeps prose-only `message` — declared, not silent. The
+human line renders `  <path>: <message> — <hint>` when a hint exists. The line
+shape has ONE owner — core's `refusalLine(issue)`, used by
+`SchemaValidationError.message` and the CLI render alike — and a command prints
+a refusal once: the header from core's `schemaRefusalHeader(count)`
+(`schema validation failed (D12 fail-on-schema) — N violation(s)`, also the
+opening of `SchemaValidationError.message`) plus the violation lines, never the
+multi-line message next to the violations array. A schema refusal carries
+`error.kind: "schema"` on every command surface. The
+verdict is unchanged: all violations in one run, stable `path` keys, exit `1`
+(D12).
+
+- **Enum refusals name ONE nearest value; above the 8-value inline limit, never the list.** The suggestion is
+  deterministic, offline and case-insensitive: it fires only when the typed
+  value is a case-insensitive prefix of a candidate (a truncated slug —
+  `github` → `github-org`) or within edit distance 2 when the typed value
+  itself has at least 4 characters (the typo zone — `linkedn` → `linkedin`;
+  the guard sits on the TYPED value, so a 3-character typing like `cot` gets
+  no distance-based suggestion even when a 4-character candidate (`cats`) is
+  within distance 2); ties break by enum order. A value that is neither a
+  case-insensitive prefix of any candidate nor inside the typo zone gets no
+  nearest-value suggestion (`myspace`, `fb`) — a remedy-row hint is separate
+  and may still ride along (table below); the prefix rule carries no length
+  guard, so a short typing that IS a prefix still suggests (`git` →
+  `github-org`, `g` → `gmb`). Enums above 8 values never dump inline —
+  the full list travels in `--json` `expected` and, once #568 lands, a hint
+  may point at `pasco contract <path>` (one pointer, not a paragraph); smaller
+  enums keep their inline list. **Declared trade-off:** when no nearest value
+  and no remedy row fire on a long enum, the human line names neither the list
+  nor a pointer — the categorical no-dump rule wins over a per-case pointer,
+  and the reader's recourse is `--json` `expected` (or `pasco contract <path>`
+  once #568 lands).
+  Pinned message: `Invalid option: "github" is not one of the declared
+  values`. The hint that rides with it depends on the flavor — the remedy
+  table below names a brand workspace its org/page surface and a non-brand
+  workspace its own home (`identity.links[]`), never a brand surface.
+- **Length refusals on strings name both numbers**: `Too big: 179 > 160 characters`
+  (`expected` = the limit, `actual` = the measured length); array/number origins
+  keep zod's raw message — declared scope (the contract case is the string cap).
+- **A bounded remedy table — no guessing.** Every row keys on the violation
+  path plus the actual value — or on the path plus the flavor when the path's
+  meaning is flavor-scoped — and names a field the contract already declares:
+  `identity.links[].url` with a `mailto:` scheme → hint
+  `use identity.email (a contact address is a field, not a link)`;
+  `socialHandles[].platform` in a `brand` workspace carrying
+  `github`/`linkedin`/`instagram` → hint
+  `use "github-org" (a brand workspace declares the org/page surface)` (and the
+  linkedin-page/instagram-standalone rows). The platform enum is shared across
+  flavors (D16) and `linkedin`/`instagram` are VALID enum values, so no refusal
+  ever fires for them — **today only the `github` row can arm from a refusal**;
+  the brand/person distinction for valid handle values belongs to a cross-field
+  check (a declared limit, not a refusal row). The same path in a **non-brand**
+  workspace carries that hint ONLY for the table's values (the person-slugs
+  with a brand counterpart — today only `github` can violate): that path is
+  the brand handle matrix (§17.1) and a person's own presence is declared in
+  `identity.links[]` (free-form platform), so the remedy row never names a
+  brand surface for a person. The did-you-mean channel suggests over the
+  shared enum (D16) and can name brand-scoped values (a typo like `github-og`
+  → `did you mean "github-org"?`) — a declared limit of the bounded table,
+  not a silent one. Any OTHER value on the path keeps the nearest-value
+  suggestion — a typo of a valid value (`linkedn`) still gets its
+  `did you mean "linkedin"?` — and on the table's values the remedy row takes
+  precedence over did-you-mean.
+- Tests pin the messages verbatim: they are the contract of a refusal, so a
+  wording change is a deliberate SPEC edit, never a side effect.
+
 ## 8. GEO as a cross-cutting layer
 
 **Epistemic status of the number (#433).** `geoCheck` returns an **index**, not a
@@ -2082,7 +2156,7 @@ not a bad profile.
 | `geo/faq-coverage` | `faq[]` absent, < 3 rows, a duplicate `q` (collapses into one answer surface), or a row without `source` | WARN | 0.06 |
 | `geo/freshness` | no `dateModified`-bearing fact in the last 12 months — calendar window; future-dated facts cannot evidence freshness and are reported as an anomaly. A fact is read at its own precision: a **day-precision** datum (`press[].date`, `credentials[].issued`, both schema `date`) is future-dated after `now`, compared at the UTC midnight its date names — a reader east of UTC can therefore see "today" as future until UTC midnight, declared rather than hidden; an **instant** datum (`deployments[].deployedAt`, schema `date-time`) is compared at its exact instant; a bare `publications[].year` carries YEAR precision and cannot be future-dated before Jan 1 of the following year, and is reported by its year, never its synthetic December edge. One clock read (`now`, UTC) serves the whole report (newest `deployments[].deployedAt`, `press[].date`, `credentials[].issued`, newest `publications[].year`). The freshness readings collapse to the newest datum per kind, so a future-dated fact still fails the signal even when a current-year publication exists — the anomaly is reported by name, never hidden behind the fresh one | INFO | 0.03 |
 | `geo/sameas-coverage` | a `claimed` handle resolving to a URL that is NOT in the emitted `sameAs` set (e.g. its URL is the `@id`, excluded by the assembler), or fewer than 3 `role: realization` links | WARN | 0.04 |
-| `geo/name-collision` | a one-word entity name whose `definition` carries no disambiguating qualifier (`location` or an `experience[].role` title — matched case-insensitively, like the name containment above) — homonyms cannot be detected offline: the code reports the risk it can observe, marks the unobservable as `[?]`, and never claims a collision it did not see | INFO | 0.01 |
+| `geo/name-collision` | a one-word entity name whose `definition` carries no disambiguating qualifier (`location` or an `experience[].role` title — matched case-insensitively, like the name containment above) — homonyms cannot be detected offline: the code reports the risk it can observe, marks the unobservable as `[?]`, and never claims a collision it did not see. **The qualifier list is declared fields only (#576): definition prose never counts** — a definition that mentions the country is not a qualifier (offline determinism: no prose parsing, no model, no network; extending the predicate to read prose was rejected as an unbounded heuristic that would let a copywriter's sentence decide a data question). The unmet message names the fields the predicate reads — `declare identity.location (or an experience[].role) and name it in the definition` — for EVERY flavor (the predicate reads both for every flavor; §17.1 keeps `experience[]` meaningful for a brand), so the remedy and the predicate cannot disagree | INFO | 0.01 |
 
 **`geo/evidence-claims` is N/A, not a weighted sentinel (#399).** The pre-v1.10
 check `geo/evidence-claims` (weight 0.08) has nothing to measure while **no
@@ -2130,6 +2204,35 @@ own SPEC change. The two sides may therefore disagree about a folded name, and
 that is declared rather than hidden. `cite-check` scores nothing: it reads the
 answers the runner saved and reports, per answer, whether the entity was cited —
 the GEO codes above stay the profile-side readiness signals.
+
+**The report projects its own gaps (#577).** `geoCheck` also returns
+`nextGaps[]` — the three highest-weight UNMET applicable checks (`score < 1`;
+a partially met check is still a gap — `sameAs` at 1/5 is one — and an N/A
+code carries no weight, so it is excluded), ordered by weight descending,
+ties by score ascending (the larger gap first) then code ascending — by
+DECLARED weight, never by recoverable points: a heavy check nearly met still
+outranks a light one unmet, and that ordering is the #577 contract (the three
+highest-weight unmet gaps), declared rather than measured. Each
+entry is `{ code, weight, detail }` — a projection of data already computed,
+never a new metric and never a second score. `pasco validate` prints them as
+one `next:` line at the end of the GEO section
+(`  next: [geo/sameas-links] (0.12) · …`); `--json` carries the same list as
+`geo.nextGaps[]`. Score arithmetic is unchanged: this is wording +
+projection only, and the pinned scores in `cite.test.ts` guard it.
+
+**GEO wording is flavor-aware (§17, #577).** Section details and check
+labels/details branch on `flavor` — the wording #577 adds is strings only,
+never predicates or weights; score predicates that already branched on flavor
+before this change (the `geo/structured-person` field set) are pre-existing
+and untouched. The check IDs are frozen machine keys — `geo/structured-person`
+keeps its person-era id so `--json` consumers never break; the flavor
+vocabulary lives in `label`/`detail`, never in the id. A brand workspace never reads person vocabulary: "the person"
+becomes "this identity", "dates/roles/papers" becomes the facts a brand
+declares (dates, handles, claims), and the DOI/ORCID line names what a brand
+has (`press[]`, `credentials[]`, `artifacts[]`). A brand that declares
+`publications[]` (schema-allowed for any flavor, §17.1) still gets the
+factual `doi`/`orcidId` reading — the predicate reads those fields, so the
+wording names the fields, not the academic framing.
 
 ## 9. the profile-data workspace (folder-first; a repo is recommended)
 

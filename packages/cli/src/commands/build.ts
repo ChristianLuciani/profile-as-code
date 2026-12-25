@@ -21,6 +21,7 @@ import {
   needsVisibilityMigration,
   PLATFORMS,
   SchemaValidationError,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import {
   compileSlice,
@@ -70,7 +71,7 @@ export function runBuild(args: BuildArgs): number {
       return report("build", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

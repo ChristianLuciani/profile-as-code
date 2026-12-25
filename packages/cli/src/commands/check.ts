@@ -47,6 +47,7 @@ import {
   registryCheck,
   SchemaValidationError,
   sameTextAcrossPlatforms,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import { capCatalog, catalogLabel, catalogSource } from "../check-catalog.js";
 import { parsePlatform } from "../contract.js";
@@ -217,7 +218,7 @@ export function runCheck(args: CheckArgs): number {
       return report("check", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

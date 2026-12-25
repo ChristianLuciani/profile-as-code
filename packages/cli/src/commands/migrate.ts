@@ -42,6 +42,7 @@ import {
   missingVisibility,
   PROFILE_SCHEMA_VERSION,
   SchemaValidationError,
+  schemaRefusalHeader,
   VISIBILITY_BLOCKS,
 } from "@profile-as-code/core";
 import { isAlias, isMap, isSeq, parseDocument } from "yaml";
@@ -492,7 +493,7 @@ export function runMigrate(args: MigrateArgs): number {
       return report("migrate", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

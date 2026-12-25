@@ -160,6 +160,7 @@ export {
   trackableUnits,
   untrackedRows,
 } from "./ledger.js";
+export type { SchemaIssue } from "./load.js";
 export {
   FACTS_DIR,
   factsDir,
@@ -167,7 +168,9 @@ export {
   LoadError,
   load,
   normalizeProfile,
+  refusalLine,
   SchemaValidationError,
+  schemaRefusalHeader,
   validateProfile,
 } from "./load.js";
 export type { CollectMediaOptions, ManifestEntry, MediaAsset, MediaBundle } from "./media.js";
@@ -262,6 +265,7 @@ export type {
   ExperienceItem,
   Flavor,
   GeoCheck,
+  GeoGap,
   GeoReport,
   GeoSection,
   Headline,

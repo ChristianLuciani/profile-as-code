@@ -4,7 +4,13 @@
  */
 
 import type { GeoSection, LoadedProfile } from "@profile-as-code/core";
-import { geoCheck, LoadError, load, SchemaValidationError } from "@profile-as-code/core";
+import {
+  geoCheck,
+  LoadError,
+  load,
+  SchemaValidationError,
+  schemaRefusalHeader,
+} from "@profile-as-code/core";
 import { reconciledDrift } from "../drift-reconcile.js";
 import { ENGINE_UPGRADE_COMMAND } from "../engine-gate.js";
 import { EXIT } from "../exit.js";
@@ -76,7 +82,7 @@ export function runValidate(args: ValidateArgs): number {
       return report("validate", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
           ...(hint === null ? {} : { hint }),
         },
@@ -142,6 +148,11 @@ export function runValidate(args: ValidateArgs): number {
     if (c.score > 0) continue;
     const prefix = c.severity === "info" ? "info" : "warn";
     line(`  ${prefix}: [${c.code}] ${c.detail}`);
+  }
+  // #577: the report ends with the three highest-weight unmet gaps — a
+  // projection of the checks above, so a reader can budget instead of guess.
+  if (geo.nextGaps.length > 0) {
+    line(`  next: ${geo.nextGaps.map((g) => `[${g.code}] (${g.weight})`).join(" · ")}`);
   }
 
   return EXIT.OK;

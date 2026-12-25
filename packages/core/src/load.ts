@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseToml } from "@iarna/toml";
 import { parseDocument } from "yaml";
+import type { z } from "zod";
 import { checkAchievementIntegrity, checkExperienceHighlightRefs } from "./achievements.js";
 import { profileSchema } from "./generated/schema.zod.js";
 import { checkLedgerIntegrity } from "./ledger.js";
@@ -31,14 +32,272 @@ export class LoadError extends Error {
   }
 }
 
-/** The profile violates the contract schema → FAIL (D12). Carries every violation. */
-export class SchemaValidationError extends LoadError {
-  readonly issues: readonly { path: string; message: string }[];
+/**
+ * One schema violation — the refusal contract (SPEC §7.13, #569). `path` is
+ * stable; `message` is human prose; `hint` is optional additive guidance;
+ * `expected`/`actual` carry the structural data a `--json` consumer reads
+ * instead of parsing prose.
+ */
+export interface SchemaIssue {
+  path: string;
+  message: string;
+  hint?: string;
+  expected?: string | number | readonly string[];
+  actual?: string | number;
+}
 
-  constructor(issues: readonly { path: string; message: string }[]) {
+/** Enums larger than this never dump their value list inline (#569): a list a
+ *  reader can hold in their head stays inline; a 49-value dump never does. The
+ *  full list travels in `--json` `expected` (and, once #568 lands, a hint may
+ *  point at `pasco contract <path>`). */
+export const INLINE_ENUM_LIMIT = 8;
+
+/** Case-insensitive Levenshtein distance — the deterministic, offline edit
+ *  distance the enum suggestion gate reads (#569). */
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current: number[] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        (previous[j] ?? 0) + 1,
+        (current[j - 1] ?? 0) + 1,
+        (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length] ?? 0;
+}
+
+/**
+ * The ONE nearest enum value a refusal may name (#569) — deterministic,
+ * offline, case-insensitive, and only when the typed value is genuinely close:
+ * a case-insensitive PREFIX of the candidate (a truncated slug — `github` →
+ * `github-org`) or within edit distance 2 when the TYPED value itself has at
+ * least 4 characters (the typo zone — `linkedn` → `linkedin`; the guard sits
+ * on the typed value, so a shorter typing gets no distance-based suggestion
+ * even when a candidate is within distance 2). The PREFIX rule carries no
+ * length guard: a short typing that is a prefix still suggests (`g` → `gmb`).
+ * A value that is neither a prefix of any candidate nor inside the typo zone
+ * gets NO suggestion (`myspace`, `fb`). Ties break by enum order — the first
+ * candidate at the minimal distance wins. Exported so
+ * the gate is pinned by a test.
+ */
+export function nearestEnumValue(typed: string, values: readonly string[]): string | null {
+  const value = typed.toLowerCase();
+  if (value.length === 0) return null;
+  // Ties break by enum order because the loop walks values in order and the
+  // first candidate at the minimal distance wins (#598 pass 4 F4: the old
+  // `index < best.index` clause was unreachable — indices only increase).
+  let best: { candidate: string; distance: number } | null = null;
+  for (const candidate of values) {
+    const lowered = candidate.toLowerCase();
+    const distance = editDistance(value, lowered);
+    const close = lowered.startsWith(value) || (distance <= 2 && value.length >= 4);
+    if (!close) continue;
+    if (best === null || distance < best.distance) {
+      best = { candidate, distance };
+    }
+  }
+  return best === null ? null : best.candidate;
+}
+
+/**
+ * The bounded remedy table (#569): the `socialHandles[].platform` values a
+ * brand workspace means when it types the person slug. The platform enum is
+ * shared across flavors (D16), so `linkedin`/`instagram` validate today and
+ * these rows arm only when a violation actually carries the value — which
+ * today only `github` does (the other two are valid enum values, so no refusal
+ * fires for them; the rows stay declared for the day the enum or the
+ * validation changes).
+ */
+export const BRAND_PLATFORM_REMEDY: Readonly<Record<string, string>> = {
+  github: "github-org",
+  linkedin: "linkedin-page",
+  instagram: "instagram-standalone",
+};
+
+/**
+ * The remedy a violation can name (#569), or null — a bounded table, no
+ * guessing: every row keys on the violation path plus the actual value (or on
+ * the path plus the flavor when the path is flavor-scoped, like
+ * `socialHandles[].platform`) and names a field the contract already declares.
+ * Exported so the table is pinned by a test.
+ */
+export function remedyHint(path: string, actual: unknown, flavor: unknown): string | null {
+  if (typeof actual !== "string") return null;
+  const value = actual.toLowerCase();
+  if (/^identity\.links\.\d+\.url$/.test(path) && value.startsWith("mailto:")) {
+    return "use identity.email (a contact address is a field, not a link)";
+  }
+  if (/^socialHandles\.\d+\.platform$/.test(path)) {
+    if (flavor === "brand") {
+      const remedy = BRAND_PLATFORM_REMEDY[value];
+      if (remedy !== undefined) {
+        return `use "${remedy}" (a brand workspace declares the org/page surface)`;
+      }
+      return null;
+    }
+    // Non-brand flavor: this path is the brand handle matrix (§17.1). Name the
+    // person's own home ONLY for the values the table names (the person-slugs
+    // with a brand counterpart — today only `github` can violate); any other
+    // value keeps the nearest-value suggestion, so a typo of a valid value
+    // (`linkedn`) still gets its did-you-mean (#598 pass 3 F3).
+    if (BRAND_PLATFORM_REMEDY[value] !== undefined) {
+      return "use identity.links[] (socialHandles is the brand handle matrix — a person's own presence is a link row, not a handle)";
+    }
+    return null;
+  }
+  return null;
+}
+
+/** The source value at a Zod issue path (array indices included). */
+function valueAtPath(source: unknown, path: readonly PropertyKey[]): unknown {
+  let node = source;
+  for (const segment of path) {
+    if (node === null || typeof node !== "object") return undefined;
+    node = (node as Record<PropertyKey, unknown>)[segment];
+  }
+  return node;
+}
+
+/**
+ * Map one Zod issue to the refusal contract (#569). The verdict is untouched —
+ * same issues, same paths, same order — only the message gains the remedy:
+ * enum refusals name one nearest value instead of dumping a long list, length
+ * refusals name both numbers, and the bounded remedy table attaches a `hint`
+ * when a known better field exists.
+ */
+function mapIssue(issue: z.core.$ZodIssue, source: unknown, flavor: unknown): SchemaIssue {
+  const path = issue.path.length ? issue.path.join(".") : "<root>";
+  const actual = valueAtPath(source, issue.path);
+  const remedy = remedyHint(path, actual, flavor);
+  const withRemedy = (base: SchemaIssue): SchemaIssue =>
+    remedy === null ? base : { ...base, hint: remedy };
+
+  if (issue.code === "invalid_value") {
+    const values = issue.values.map((v) => String(v));
+    if (typeof actual !== "string") {
+      // A non-string actual still draws zod's raw message, which embeds the
+      // whole list — the same inline dump the string branch caps. The no-dump
+      // rule is about the enum's size, not the value's type, so cap it here too.
+      // JSON.stringify throws on cyclic values and bigints — the refusal path
+      // must still raise SchemaValidationError, never a TypeError (#598 pass 4 F5)
+      let rendered: string;
+      try {
+        rendered = JSON.stringify(actual) ?? String(actual);
+      } catch {
+        rendered = String(actual);
+      }
+      return withRemedy({
+        path,
+        message:
+          values.length > INLINE_ENUM_LIMIT
+            ? `Invalid option: ${rendered} is not one of the declared values`
+            : issue.message,
+        expected: values,
+        // the typed value travels structurally too, when its type allows it
+        // (#598 pass 5 F3: with platform: 42 the 42 must not live only in prose)
+        ...(typeof actual === "number" ? { actual } : {}),
+      });
+    }
+    const nearest = nearestEnumValue(actual, values);
+    const hint = remedy ?? (nearest === null ? null : `did you mean ${JSON.stringify(nearest)}?`);
+    return {
+      path,
+      message:
+        values.length > INLINE_ENUM_LIMIT
+          ? `Invalid option: ${JSON.stringify(actual)} is not one of the declared values`
+          : issue.message,
+      ...(hint === null ? {} : { hint }),
+      expected: values,
+      actual,
+    };
+  }
+
+  if (issue.code === "too_big" || issue.code === "too_small") {
+    const raw = issue.code === "too_big" ? issue.maximum : issue.minimum;
+    const limit = typeof raw === "bigint" ? Number(raw) : raw;
+    const measured =
+      typeof actual === "string"
+        ? actual.length
+        : Array.isArray(actual)
+          ? actual.length
+          : undefined;
+    if (issue.origin === "string" && measured !== undefined) {
+      return withRemedy({
+        path,
+        message:
+          issue.code === "too_big"
+            ? `Too big: ${measured} > ${limit} characters`
+            : `Too small: ${measured} < ${limit} characters`,
+        expected: limit,
+        actual: measured,
+      });
+    }
+    return withRemedy({
+      path,
+      message: issue.message,
+      expected: limit,
+      ...(measured === undefined ? {} : { actual: measured }),
+    });
+  }
+
+  if (issue.code === "invalid_format" && typeof issue.pattern === "string") {
+    return withRemedy({
+      path,
+      message: issue.message,
+      expected: issue.pattern,
+      ...(typeof actual === "string" ? { actual } : {}),
+    });
+  }
+
+  if (issue.code === "invalid_type") {
+    // The expected type travels structurally too (#598 pass 5 F3): a --json
+    // consumer reads `expected` instead of parsing "expected string, received …"
+    return withRemedy({
+      path,
+      message: issue.message,
+      ...(typeof issue.expected === "string" ? { expected: issue.expected } : {}),
+    });
+  }
+
+  return withRemedy({ path, message: issue.message });
+}
+
+/**
+ * The ONE owner of the refusal header (#598 pass 4 F2):
+ * `schema validation failed (D12 fail-on-schema) — N violation(s)`. Every
+ * command prints it through this helper and `SchemaValidationError.message`
+ * opens with it — one header string, not one literal per command.
+ */
+export function schemaRefusalHeader(violationCount: number): string {
+  return `schema validation failed (D12 fail-on-schema) — ${violationCount} violation(s)`;
+}
+
+/**
+ * The ONE owner of the refusal line shape (#569; review #598 pass 3 F1):
+ * `  <path>: <message> — <hint>`. `SchemaValidationError.message` assembles
+ * with it and the CLI's report() renders `violations[]` with it — two
+ * consumers, one implementation, so a refusal can never print two divergent
+ * texts. Exported so the shape is pinned by a test.
+ */
+export function refusalLine(issue: SchemaIssue): string {
+  return `  ${issue.path || "<root>"}: ${issue.message}${issue.hint === undefined ? "" : ` — ${issue.hint}`}`;
+}
+
+/**
+ * The profile violates the contract schema → FAIL (D12). Carries every violation.
+ * The message assembles its lines with `refusalLine` — the same owner the CLI
+ * render uses.
+ */
+export class SchemaValidationError extends LoadError {
+  readonly issues: readonly SchemaIssue[];
+
+  constructor(issues: readonly SchemaIssue[]) {
     super(
-      `profile.schema.json validation failed (D12 fail-on-schema) — ${issues.length} violation(s):\n` +
-        issues.map((i) => `  ${i.path || "<root>"}: ${i.message}`).join("\n"),
+      `${schemaRefusalHeader(issues.length)}:\n` + issues.map((i) => refusalLine(i)).join("\n"),
     );
     this.name = "SchemaValidationError";
     this.issues = issues;
@@ -49,10 +308,11 @@ export class SchemaValidationError extends LoadError {
 export function validateProfile(value: unknown): Profile {
   const result = profileSchema.safeParse(value);
   if (!result.success) {
-    const issues = result.error.issues.map((issue) => ({
-      path: issue.path.length ? issue.path.join(".") : "<root>",
-      message: issue.message,
-    }));
+    const flavor =
+      value !== null && typeof value === "object"
+        ? (value as Record<string, unknown>).flavor
+        : undefined;
+    const issues = result.error.issues.map((issue) => mapIssue(issue, value, flavor));
     throw new SchemaValidationError(issues);
   }
   return result.data;

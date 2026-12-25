@@ -44,7 +44,13 @@
 
 import { execFileSync } from "node:child_process";
 import type { LoadedProfile } from "@profile-as-code/core";
-import { LoadError, load, publicProjection, SchemaValidationError } from "@profile-as-code/core";
+import {
+  LoadError,
+  load,
+  publicProjection,
+  SchemaValidationError,
+  schemaRefusalHeader,
+} from "@profile-as-code/core";
 import { authorizeEgress, egressReceipt, egressRefusalData } from "../egress-gate.js";
 import { EXIT } from "../exit.js";
 import { isJsonMode, line, report, section, warn } from "../output.js";
@@ -208,7 +214,7 @@ export function runExportProfile(args: ExportProfileArgs): number {
       return report("export profile", false, EXIT.FAIL, {
         error: {
           kind: "schema",
-          message: `schema validation failed (D12 fail-on-schema) — ${err.issues.length} violation(s)`,
+          message: schemaRefusalHeader(err.issues.length),
           violations: [...err.issues],
         },
       });

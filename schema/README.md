@@ -142,7 +142,11 @@ false`) — that IS the "fail on schema" side of D12.
 ## Validation semantics (`pasco validate`)
 
 1. **Schema** — merged profile must conform to `profile.schema.json`. Violations → **FAIL**
-   (exit code 1) and a precise path + message per error.
+   (exit code 1) and a precise path + message per error. Each violation carries
+   `{ path, message, hint?, expected?, actual? }`: enum refusals name one nearest
+   value (a long enum never dumps inline), length refusals name both numbers, and
+   a bounded remedy table names the better field when one exists — the refusal
+   contract lives in SPEC §7.13.
 2. **Drift (facts)** — cross-platform contradictions (same date/role/paper written differently
    on two surfaces), link duplication outside `identity.links`, `start > end`, unresolved
    DOI/ORCID. → **WARN** (exit 0) — D12: users may have different intents per platform.

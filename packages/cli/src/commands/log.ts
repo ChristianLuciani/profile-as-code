@@ -30,6 +30,7 @@ import {
   achievementStatus,
   LoadError,
   SchemaValidationError,
+  schemaRefusalHeader,
 } from "@profile-as-code/core";
 import { parseCalendarDate, UsageError } from "../contract.js";
 import { StaleEditError, WriteRefusedError } from "../edit-write.js";
@@ -226,7 +227,11 @@ export function runLog(args: LogArgs): number {
       return report("log", false, EXIT.FAIL, {
         error: {
           kind: err instanceof SchemaValidationError ? "schema" : "load",
-          message: err.message,
+          // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
+          message:
+            err instanceof SchemaValidationError
+              ? schemaRefusalHeader(err.issues.length)
+              : err.message,
           ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
         },
       });

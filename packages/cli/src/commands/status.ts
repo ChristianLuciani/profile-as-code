@@ -48,6 +48,7 @@ import {
   type SelectionReport,
   type SurfaceCapability,
   type SurfaceCertification,
+  schemaRefusalHeader,
   selectFacts,
   trackableUnits,
   type UnitStatus,
@@ -128,8 +129,12 @@ function loadOrReport(args: StatusArgs): { profile: LoadedProfile } | { fail: nu
       return {
         fail: report("status", false, EXIT.FAIL, {
           error: {
-            kind: "load",
-            message: err.message,
+            kind: err instanceof SchemaValidationError ? "schema" : "load",
+            // one print per refusal (#598 pass 3 F1): short header here, violation lines from report()
+            message:
+              err instanceof SchemaValidationError
+                ? schemaRefusalHeader(err.issues.length)
+                : err.message,
             ...(err instanceof SchemaValidationError ? { violations: [...err.issues] } : {}),
           },
         }),
