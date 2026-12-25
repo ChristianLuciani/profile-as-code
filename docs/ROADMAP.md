@@ -16,7 +16,7 @@
 | **M5** web renderer + template release + CONTRIBUTING | pendiente | **⚠️ parcial** — template release ✅ (`profile-data-template` PUBLIC, #273) y CONTRIBUTING existe; web renderer ✗ | `gh repo view ChristianLuciani/profile-data-template --json visibility` → `PUBLIC` (2026-10-23); sin `packages/renderers/web` (2026-10-24) |
 | **M6** brand flavor | ✅ | **✅ cerrado** | `flavor: brand`, `github-org` renderer, `skills/github-org/`, `templates/profile-data-brand` |
 | **M7** evidence core | ✅ | **✅ cerrado** | schema v1.4 (`credentials[]`/`artifacts[]`), `registryCheck`, `hasCredential` en JSON-LD |
-| **M8** media pipeline | ✅ | **✅ contrato sí, deploy no** | `assets/` + `manifest.json` + `collectMedia` en core; los playbooks de deploy son M4 |
+| **M8** media pipeline | ✅ | **✅ contrato sí, deploy no** | `collectMedia` en `packages/core/src/media.ts`; `assets/` + `manifest.json` son salida de `pasco build` en el workspace; los playbooks de deploy son M4 |
 | **M9** training-time corpus presence | ⏳ contrato sí, decisión **deferida** (Q10, post-M3) | **✗ no empezado** — piso ya definido: **privado-first** (bloquea crawlers de entrenamiento, sin licencia abierta) con opt-in explícito del dueño | `docs/research/03-training-time-visibility.md` (PR #135 + corrección de consentimiento, 2026-10-05); SPEC §12 M9 + §14 Q10 |
 | **M10** fact selection (D22, §21) | pendiente | **⚠️ parcial — Fase 1 ✅ / Fase 2 ✗** (el ítem 10 de SPEC §12 no lleva ✅) | Fase 1 (schema-free): `packages/core/src/selection.ts`, `build --view` (`packages/cli/src/commands/build.ts`), `status --selection`; Fase 2 (`tags[]` en seis bloques, SPEC §12 ítem 10 y §21.7) **no está en el schema**: hoy `tags` sólo existe en `$defs/artifact` (se re-deriva con un grep sobre `schema/profile.schema.json`, no se teclea — #535) |
 | **M11** presence audit (#283) | ✅ | **✅ cerrado** | `pasco audit [--json] [--public]` (`packages/cli/src/commands/audit.ts`) — tres clases fijas, exit 1 sólo con FAIL; SPEC §7.1 y §12 M11 |
@@ -137,7 +137,7 @@ vieja. Chico, docs-only; una sesión lo cierra.
 **8 · #175** — el estrato de respuesta externa se publica cuando existan 3 PRs externos
 (bloqueado por naturaleza — el trigger es el mundo, no el repo).
 
-### Ahora — correcciones abiertas (cita del tracker, 2026-11-13)
+### Ahora — correcciones abiertas (cita del tracker, 2026-11-13; criterio en #532)
 
 Esta sección **no describe** el estado de cada issue: lo **cita**. Lo que el roadmap afirma
 de sí mismo es lo que el repo demuestra (archivos, tests, SPEC); la fase de un issue o PR se
@@ -176,7 +176,7 @@ Del análisis de identidad de esta sesión:
 
 | Ítem | Por qué no está acá |
 |---|---|
-| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | **Problema abierto del campo.** W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado, no construido. |
+| **Portabilidad / migración de identidad** ("empieza en Facebook, termina en ResearchGate") | **Problema del campo.** W3C DID ofrece primitivas pero los métodos no las soportan consistentemente (S-06). Documentado, no construido. |
 | **Canales de contacto** (WhatsApp Business, punto de venta, board) | **Sigue fuera para superficies**: sin taxonomía consensuada, y `#563` es quien la construye. `identity.email` fue el parche en esa grieta (#71). |
 | **La clase `aggregator` como estándar** | El campo la reconoce, ningún estándar la nombró. Seguimiento abierto fuera de este repo. |
 

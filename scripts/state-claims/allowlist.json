@@ -1,0 +1,10 @@
+{
+  "$comment": "Entries suppress a state-claim finding for a PATH (or a glob: `*` within one path segment, `**` across directories, `?` exactly one non-slash character) on a REPORTED-class surface. An entry can never match a gated surface (CHECK_SURFACES): census refuses it with E-GATE before suppressing anything — a gated surface is suppressed by nothing, and a surface that needs an entry leaves the gated class first. Every entry carries a reason and a removalTrigger: the gate prints W-ALLOWLIST-UNUSED on every run for an entry that suppresses no finding, so rot is visible, never silent (the warn does not fail the exit). Reviewed by scripts/state-claims/check.mjs (marked-based, runs after pnpm install); #534.",
+  "entries": [
+    {
+      "path": "docs/TUTORIAL.md",
+      "reason": "Dated record of measured runs (rule 8): the tutorial declares itself the record of the 2026-10-31 / 2026-11-01 sessions at pasco 0.3.7, and its command-coverage table's ✅ cells are inventory marks of THOSE runs ('Exercised here'), not status claims about today. The table says so itself ('The inventory below is pasco --help at CLI 0.3.7').",
+      "removalTrigger": "when the tutorial is re-measured against the current release: drop the entry and cite the new run per row (or the gen: block that re-derives the inventory), per the tutorial's own header."
+    }
+  ]
+}
