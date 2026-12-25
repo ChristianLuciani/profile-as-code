@@ -97,6 +97,7 @@ const EXPECTED = `# Elena Vasquez
 {
   "@context": "https://schema.org",
   "@type": "Person",
+  "inLanguage": "en",
   "name": "Elena Vasquez",
   "image": "https://example.com/elena-vasquez.jpg",
   "address": "Madrid, Spain",

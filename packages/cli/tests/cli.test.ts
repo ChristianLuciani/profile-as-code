@@ -1008,6 +1008,79 @@ describe("pasco init (scaffold)", () => {
     expect(r.stderr).toContain("unknown flavor");
   });
 
+  it("announces the flavor it wrote and the command for the other (#565)", () => {
+    const person = run(["init", join(tempDir(), "p")]);
+    expect(person.code).toBe(0);
+    expect(person.stdout).toContain("flavor: person (the default)");
+    expect(person.stdout).toContain("pasco init --flavor brand");
+    const brand = run(["init", "--flavor", "brand", join(tempDir(), "b")]);
+    expect(brand.code).toBe(0);
+    expect(brand.stdout).toContain("flavor: brand");
+    expect(brand.stdout).toContain("pasco init <dir>");
+  });
+
+  it("prints the default home per flavor (#566)", () => {
+    const person = run(["init", join(tempDir(), "p")]);
+    expect(person.code).toBe(0);
+    expect(person.stdout).toContain("profile-data-<handle>");
+    const brand = run(["init", "--flavor", "brand", join(tempDir(), "b")]);
+    expect(brand.code).toBe(0);
+    expect(brand.stdout).toContain("profile-data-<brand-slug>");
+  });
+
+  it("prints the repo-root pointer setup when nested in a git repo — and the pointer works (#566)", () => {
+    const repo = tempDir();
+    git(repo, ["init", "-q", "-b", "main"]);
+    const ws = join(repo, "presence");
+    const r = run(["init", "--flavor", "brand", ws]);
+    expect(r.code).toBe(0);
+    // The two-line setup names the pointer file and its exact contents.
+    expect(r.stdout).toContain(join(repo, ".pascorc"));
+    expect(r.stdout).toContain('{"workspace": "presence"}');
+    // Following the printed pointer: commands run from the repo root, no flag.
+    writeFileSync(join(repo, ".pascorc"), '{"workspace": "presence"}\n');
+    const v = run(["validate"], repo);
+    expect(v.code).toBe(0);
+    expect(v.stdout).toContain("valid");
+  });
+
+  it("prints no pointer setup when the target is the repo root itself (#566)", () => {
+    const repo = tempDir();
+    git(repo, ["init", "-q", "-b", "main"]);
+    const r = run(["init", repo]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).not.toContain("repo setup");
+  });
+
+  it("--lang es writes the birth lang to .pascorc and announces it (#579)", () => {
+    const dir = join(tempDir(), "ws-es");
+    const r = run(["init", "--lang", "es", dir]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("default lang: es");
+    expect(readFileSync(join(dir, ".pascorc"), "utf8")).toContain('"lang": "es"');
+    // The workspace validates, and the resolved lang flows into the entity JSON-LD.
+    expect(run(["validate", "--workspace", dir]).code).toBe(0);
+    const e = run(["entity", "--jsonld", "--bare", "--workspace", dir]);
+    // Exit 1: a fresh scaffold declares no role: identity link, so no @id.
+    expect(e.code).toBe(1);
+    expect((JSON.parse(e.stdout) as { inLanguage?: string }).inLanguage).toBe("es");
+    expect(e.stderr).toContain('resolved lang "es"');
+  });
+
+  it("no --lang writes en and says so (#579)", () => {
+    const dir = join(tempDir(), "ws-en");
+    const r = run(["init", dir]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("default lang: en");
+    expect(readFileSync(join(dir, ".pascorc"), "utf8")).toContain('"lang": "en"');
+  });
+
+  it("exit 2 on an unknown --lang", () => {
+    const r = run(["init", "--lang", "xx", join(tempDir(), "x")]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("unknown language");
+  });
+
   it("refuses to overwrite an existing facts/", () => {
     const dir = tempDir();
     mkdirSync(join(dir, "facts"));
@@ -1024,6 +1097,25 @@ describe("pasco init (scaffold)", () => {
     expect(r.stderr).toContain("refusing to scaffold");
     expect(r.stderr).toContain("pasco migrate --facts-dir");
     expect(existsSync(join(dir, "facts"))).toBe(false);
+  });
+
+  it("the next: line declares the cycle order — validate, build, check, status (#578)", () => {
+    for (const [args, surface] of [
+      [["init"], "github-readme"],
+      [["init", "--flavor", "brand"], "github-org"],
+    ] as const) {
+      const r = run([...args, join(tempDir(), "ws")]);
+      expect(r.code).toBe(0);
+      const next = r.stdout.split("\n").find((l) => l.includes("next:")) ?? "";
+      expect(next).toContain("pasco validate");
+      expect(next).toContain(`pasco build ${surface}`);
+      expect(next).toContain("pasco check");
+      expect(next).toContain("pasco status");
+      // The declared order IS the cycle order: check runs LAST, after build.
+      expect(next.indexOf("pasco validate")).toBeLessThan(next.indexOf("pasco build"));
+      expect(next.indexOf("pasco build")).toBeLessThan(next.indexOf("pasco check"));
+      expect(next.indexOf("pasco check")).toBeLessThan(next.indexOf("pasco status"));
+    }
   });
 });
 

@@ -125,6 +125,7 @@ const EXPECTED = `# Topia Press
 {
   "@context": "https://schema.org",
   "@type": "Organization",
+  "inLanguage": "en",
   "name": "Topia Press",
   "logo": "https://topia.press/logo.png",
   "foundingDate": "2026-08-18",

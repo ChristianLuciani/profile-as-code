@@ -294,6 +294,27 @@ describe("pasco entity --jsonld", () => {
     expect(JSON.parse(out)).toEqual(structuredData(load(workspace), "es").jsonLd);
     expect((JSON.parse(out) as { description?: string }).description).toContain("distopía");
   });
+
+  it("emits inLanguage matching the resolved lang — es with --lang es, en by default (#579)", () => {
+    const es = entityJsonLd(MINIMAL, { bare: true, lang: "es" });
+    expect((JSON.parse(es.out) as { inLanguage?: string }).inLanguage).toBe("es");
+    const en = entityJsonLd(MINIMAL, { bare: true });
+    expect((JSON.parse(en.out) as { inLanguage?: string }).inLanguage).toBe("en");
+  });
+
+  it("announces the resolved lang on STDERR — stdout stays paste-ready bytes (#579)", () => {
+    const { code: result, err } = captureStderr(() =>
+      entityJsonLd(MINIMAL, { bare: true, lang: "es" }),
+    );
+    expect(err).toContain('resolved lang "es"');
+    // The announcement never touches the artifact: stdout still parses as JSON.
+    expect((JSON.parse(result.out) as { inLanguage?: string }).inLanguage).toBe("es");
+  });
+
+  it("--json carries the resolved lang (additive within v1, #579)", () => {
+    expect(entityJson(MINIMAL, "es").data.lang).toBe("es");
+    expect(entityJson(MINIMAL).data.lang).toBe("en");
+  });
 });
 
 /** Split the emitted artifact into its `<script>` blocks, parsed. */

@@ -70,10 +70,14 @@ const VERSION = CLI_VERSION;
 const GLOBAL_HELP = `pasco — profile-as-code CLI v${VERSION}
 
 The cycle:
-  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc)
+  pasco init <dir>        scaffold a workspace (facts/, README.md, .pascorc, AGENTS.md);
+                          two flavors: person (default, an individual) and brand
+                          (an organisation, handle matrix + github-org) — --flavor brand
   edit facts/*.yaml       the single source of truth — edit these, not profiles/
   pasco validate          schema + drift + geo (warnings)
   pasco build [platform]  write the per-platform artifacts
+  pasco check [platform]  the artifact vs the SSOT — runs LAST, after build
+  pasco status            is the artifact in sync?
 
 Each command's tag says where it sits in the cycle: [write] · [read] · [check]. The
 tag is about the RECORD (facts/ and the rendered profiles/ output): preview and
@@ -369,12 +373,16 @@ ledger, no artifact.
   --observations  YAML rows read by hand (no request made); refused with the row
                 number when a row is malformed
 Exit 1 iff a FAIL finding exists (dangling-ref or contradiction).`,
-  init: `pasco init [dir] [--flavor person|brand]
+  init: `pasco init [dir] [--flavor person|brand] [--lang <l>]
 Scaffold a ${WORKSPACE_NAME} workspace skeleton (SPEC §9): facts/identity.yaml,
-README.md, .pascorc. Minimal but pasco validate-clean. Refuses to overwrite.
+README.md, AGENTS.md, .pascorc. Minimal but pasco validate-clean. Refuses to overwrite.
   --flavor person|brand   workspace flavor (D15/§17); brand scaffolds the org
                           identity variant + socialHandles/newsletter/podcast/
                           press/audiences blocks. Default: person.
+  --lang <l>              the default language written to .pascorc defaults.lang
+                          at birth (en | es | fr; default: en) — announced on
+                          success, never silent; override later in .pascorc or
+                          per command with --lang
   dir   target directory (default: current directory)`,
   validate: `pasco validate [--json] [--workspace <path>]
 Load + validate the workspace (D12): schema violations FAIL (exit 1); drift and
@@ -594,6 +602,11 @@ SSOT render are compared in BOTH directions (a URL/date/number either side
 carries and the other does not, a URL the surface adds, prose no token
 explains), else WARN (D12). A declared surface with no artifact reports the
 rule as not run, never OK; declared: [] says no catalog declares the premise.
+Advisory rules also run here, WARN-only (D12): \`text/same-across-platforms\`
+(a byte-identical headline, or a bio in the same length band, on two
+different platforms), \`check/link-platform-icon\` (a links[] platform with no
+registry icon) and \`check/narrative-coverage\` (a claimed handle on a targeted
+paste channel with no bio in the resolved lang).
 Remaining rows in facts/checks.yaml ship with the skills checks.yaml union
 (M3) and the full pasco check (M4).`,
   audit: `pasco audit [--json] [--public] [--workspace <path>]
@@ -637,7 +650,7 @@ FAIL, or a schema/load failure · 2 usage error.`,
   entity: `pasco entity [--json | --jsonld [--out <file> [--force]] [--bare]] [--lang <l>] [--workspace <path>]
 The entity projection for a surface this engine does not render (SPEC §7.2, #287):
 the schema.org entity the renderers embed, exposed as an artifact.
-  --json     the frozen view { schemaVersion: "1", entity: { id, type, name, sameAs,
+  --json     the frozen view { schemaVersion: "1", lang, entity: { id, type, name, sameAs,
              email }, gaps: [{ code, detail }], jsonld: null, faqJsonLd }. entity.id
              is null when no link declares role: identity — the engine never invents
              an @id. gaps are the structured-data geoCheck codes that scored below 1,
@@ -1037,18 +1050,22 @@ async function runMain(): Promise<number> {
       process.stdout.write(`pasco ${VERSION}\n`);
       return EXIT.OK;
     case "init": {
-      const { flags, positionals } = parseCommandFlags(rest, { flavor: { type: "string" } });
+      const { flags, positionals } = parseCommandFlags(rest, {
+        flavor: { type: "string" },
+        lang: { type: "string" },
+      });
       if (flags.help === true) {
         process.stdout.write(`${COMMAND_HELP.init}\n`);
         return EXIT.OK;
       }
       if (positionals.length > 1)
-        throw new UsageError("usage: pasco init [dir] [--flavor person|brand]");
+        throw new UsageError("usage: pasco init [dir] [--flavor person|brand] [--lang <l>]");
       setJsonMode(flags.json === true);
       return runInit({
         cwd: process.cwd(),
         dir: positionals[0],
         ...(flags.flavor !== undefined ? { flavor: parseFlavor(flags.flavor) } : {}),
+        ...(flags.lang !== undefined ? { lang: flags.lang } : {}),
       });
     }
     case "validate": {
@@ -1097,6 +1114,7 @@ async function runMain(): Promise<number> {
         engineVersion: VERSION,
         schemaVersion: PROFILE_SCHEMA_VERSION,
         engineSources: readEnginePascorcSources(process.cwd(), flags.workspace, workspace),
+        pascorc: readWorkspacePascorc(workspace),
         contractDelta: flags["contract-delta"] === true,
       });
     }

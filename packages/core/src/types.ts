@@ -234,6 +234,11 @@ export interface StructuredDataReadiness {
      *  `role` still emits its JSON-LD, just without an anchor — suppressing the block
      *  would strip structured data from every pre-v1.6 workspace. */
     "@id"?: string;
+    /** #579: the resolved language of the node's text values — emitted whenever
+     *  the node is (lang always resolves), so a consumer can tell which language
+     *  it received. Part of the emitted node ONLY: it never joins the readiness
+     *  `fields`/`considered` set, so no completeness score moves (SPEC §7.2). */
+    inLanguage: string;
     name: string;
     /** v1.5 (issue #71): the contact email (schema.org `email`) — emitted on both
      *  Person and Organization JSON-LD; declared here so the test type-check can

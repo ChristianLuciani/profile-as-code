@@ -55,7 +55,7 @@ import type {
 import { collectMedia, compile, LANGS, PLATFORMS } from "@profile-as-code/core";
 import { renderArtifact } from "./artifact-render.js";
 import { capCatalog } from "./check-catalog.js";
-import { RENDERERS } from "./generated/renderers.gen.js";
+import { RENDERER_DEPLOY_SPECS, RENDERERS } from "./generated/renderers.gen.js";
 import { type LimitFinding, limitFindings } from "./limits.js";
 import {
   type CompletenessPolicyConfig,
@@ -131,6 +131,98 @@ export function publishedSurfaces(workspace: string): string[] {
     if (surface !== undefined && known.has(surface)) out.push(surface);
   }
   return out;
+}
+
+/**
+ * The surfaces the profile TARGETS: the platform rows the user curates a surface
+ * for (bios · headlines · active · keywords.seo · socialHandles · newsletter).
+ * This is CURATION, not buildability: a curated row can exist for a platform the
+ * build cannot produce a body for. ONE home — `fact-present`, `build`'s zero-text
+ * line and the narrative axis all read this same set.
+ */
+export function targetedSurfaces(profile: LoadedProfile): string[] {
+  const surfaces = new Set<string>();
+  for (const bio of profile.bios ?? []) surfaces.add(bio.platform);
+  for (const headline of profile.headlines ?? []) surfaces.add(headline.platform);
+  for (const key of Object.keys(profile.active ?? {})) surfaces.add(key);
+  for (const key of Object.keys(profile.keywords?.seo ?? {})) surfaces.add(key);
+  for (const handle of profile.socialHandles ?? []) surfaces.add(handle.platform);
+  if (profile.newsletter !== undefined) surfaces.add(profile.newsletter.platform);
+  return [...surfaces]
+    .filter((surface) => (PLATFORMS as readonly string[]).includes(surface))
+    .sort();
+}
+
+/** #583: the narrative axis per surface — does a TEXT exist to paste?
+ *  `no-text` (no bios[] row for the platform in the resolved lang) · `text`
+ *  (row declared, no ledger record on the surface) · `published` (row +
+ *  a ledger record). Derived on every run, stored nowhere. */
+export type NarrativeTruth = "no-text" | "text" | "published";
+
+export interface NarrativeCoverage {
+  surface: string;
+  state: NarrativeTruth;
+}
+
+/**
+ * True when the surface is a PASTE CHANNEL — a surface whose payload is a text
+ * a human pastes — as opposed to an automatically-deployed one. Data home:
+ * `RENDERER_DEPLOY_SPECS` (generated from each renderer's `pasco.deploySpec`;
+ * the registry agrees — only github-readme/github-org are `git`). A platform
+ * with no renderer renders through the shared paste core, whose artifact IS
+ * the paste text (D9) — manual by construction. A git/api surface deploys
+ * itself: its render may not read narrative rows at all (github-org reads
+ * neither bios[] nor headlines[]), so declaring rows there would flip the
+ * narrative axis without changing the artifact — the silent-success signal
+ * #583 exists to prevent.
+ */
+export function isPasteChannel(platform: string): boolean {
+  const spec = RENDERER_DEPLOY_SPECS[platform];
+  return spec === undefined || spec === "manual";
+}
+
+/** The surfaces the narrative axis covers: targeted ∩ paste channels. */
+export function narrativeSurfaces(profile: LoadedProfile): string[] {
+  return targetedSurfaces(profile).filter(isPasteChannel);
+}
+
+/** True when the profile declares a bios[] row for the platform IN the given
+ *  lang — the text a paste channel consumes. Every paste channel's render
+ *  reads bios[] only (the shared paste core publishes exactly ONE bio row;
+ *  substack and the monetization renderers read bios[] too; headlines[] are
+ *  read only by github-readme, a git-deploy surface outside the axis), and
+ *  compile() filters bios by EXACT platform+lang — so the predicate matches
+ *  the render byte-for-byte: same platform, same lang, no fallback. ONE home
+ *  for the "platform has text" predicate: `narrativeCoverage` (here) and the
+ *  `check/narrative-coverage` advisory (narrative.ts) both delegate. */
+export function hasNarrativeText(profile: LoadedProfile, surface: string, lang: Lang): boolean {
+  return (profile.bios ?? []).some((bio) => bio.platform === surface && bio.lang === lang);
+}
+
+/**
+ * #583: the narrative axis for every targeted PASTE CHANNEL — the channels a
+ *  claimed handle opens. A channel with no bio in the resolved lang is
+ *  reported as the gap it is, never folded into a green report: the dogfood's
+ *  end state (green pipeline, zero texts) reads as `no-text` here, not as
+ *  success. The lang is the resolved one (`.pascorc defaults.lang`, else en) —
+ *  the lang `pasco build` publishes by default — so a bio declared only in
+ *  another lang cannot read as success here.
+ */
+export function narrativeCoverage(
+  profile: LoadedProfile,
+  reportData: LedgerReport,
+  lang: Lang,
+): NarrativeCoverage[] {
+  const ledger = ledgerSurfaces(reportData);
+  return narrativeSurfaces(profile).map((surface) => {
+    const sync = ledger[surface]?.state ?? "never";
+    const state: NarrativeTruth = !hasNarrativeText(profile, surface, lang)
+      ? "no-text"
+      : sync === "never"
+        ? "text"
+        : "published";
+    return { surface, state };
+  });
 }
 
 /** The artifact renderer, memoized: `build` collects the media bundle once and

@@ -35,7 +35,7 @@ import { authorizeEgress, egressReceipt, egressRefusalData } from "../egress-gat
 import { EXIT } from "../exit.js";
 import { RENDERERS } from "../generated/renderers.gen.js";
 import { isJsonMode, line, report, section, warn } from "../output.js";
-import { artifactPath } from "../publication.js";
+import { artifactPath, isPasteChannel, targetedSurfaces } from "../publication.js";
 import type { Pascorc } from "../workspace.js";
 import { ConfigError, defaultsLang, sanitizeSelectionPolicy } from "../workspace.js";
 
@@ -197,6 +197,10 @@ export function runBuild(args: BuildArgs): number {
   const skipped: { platform: string; reason: string }[] = [];
   const warnings: { platform: string; reason: string }[] = [];
   const renderedVariants = new Map<string, string>();
+  // #583: the surfaces the workspace TARGETS get the consequence-naming
+  // zero-text line (a paste channel consumes a text that does not exist);
+  // untargeted platforms keep the generic #396 parenthetical.
+  const targeted = new Set(targetedSurfaces(profile));
   for (const s of slices) {
     if (s.platform === "github-org" && profile.flavor !== "brand") continue;
     const rendered = renderArtifact(s, args.workspace, bundle.assets);
@@ -350,15 +354,38 @@ export function runBuild(args: BuildArgs): number {
     for (const b of s.bios) line(`  bio (${b.length}): ${b.text}`);
     for (const h of s.headlines) line(`  headline: ${h.text}`);
     if (s.bios.length === 0 && s.headlines.length === 0) {
-      // #396: "no texts" was read as "nothing was produced". A renderer builds
-      // its artifact from the declared FACTS, so zero bios/headlines and a
-      // written artifact are not in conflict — name the two things apart.
       const wroteArtifact = written.some((w) => w.platform === s.platform);
-      line(
-        wroteArtifact
-          ? "  (0 base texts — bios/headlines — for this platform+lang; the artifact is still written from the declared facts)"
-          : "  (0 base texts — bios/headlines — and no artifact for this platform+lang)",
-      );
+      if (targeted.has(s.platform) && isPasteChannel(s.platform)) {
+        // #583: a paste channel the workspace TARGETS consumes a text that
+        // does not exist — name the consequence and the field to declare, per
+        // surface AND lang (the render consumes bios[] in this lang only; a
+        // bio declared in another lang cannot fill it). Info, never a failure
+        // (D12).
+        line(
+          wroteArtifact
+            ? `  (0 base texts for this platform+lang — the artifact is still written from the declared facts; paste channels need a text: declare bios[] with platform: ${s.platform} and lang: ${lang})`
+            : `  no bio to paste — declare bios[] with platform: ${s.platform} and lang: ${lang}; no artifact written for this platform+lang`,
+        );
+      } else if (targeted.has(s.platform)) {
+        // A targeted surface that deploys itself (git/api) has nothing to
+        // paste and its render may not read narrative rows at all — no
+        // declare-advice here (it would silence the axis without substance);
+        // only the #396 fact.
+        line(
+          wroteArtifact
+            ? "  (0 base texts for this platform+lang — the artifact is still written from the declared facts; this surface deploys automatically, nothing to paste)"
+            : "  (0 base texts for this platform+lang — and no artifact written; this surface deploys automatically from the declared facts)",
+        );
+      } else {
+        // #396: "no texts" was read as "nothing was produced". A renderer builds
+        // its artifact from the declared FACTS, so zero bios/headlines and a
+        // written artifact are not in conflict — name the two things apart.
+        line(
+          wroteArtifact
+            ? "  (0 base texts — bios/headlines — for this platform+lang; the artifact is still written from the declared facts)"
+            : "  (0 base texts — bios/headlines — and no artifact for this platform+lang)",
+        );
+      }
     }
     if (s.fallbacks.length > 0) line(`  (${s.fallbacks.length} text(s) fell back to en)`);
   }

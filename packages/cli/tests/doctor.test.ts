@@ -125,6 +125,10 @@ interface Envelope {
   data?: {
     engine: { name: string; version: string };
     schema: { version: string };
+    /** #579: the workspace default lang (additive). */
+    defaultLang?: string;
+    /** #565: the loaded flavor (additive; null when the workspace does not load). */
+    flavor?: string | null;
     workspace: {
       path: string;
       valid: boolean;
@@ -171,6 +175,55 @@ describe("pasco doctor — engine · schema · workspace", () => {
     expect(lines[0]).toContain(`schema v${schemaVersion()}`);
     expect(lines[0]).toContain(`workspace ${dir} (valid)`);
     expect(lines[0]).toContain("engine requirement absent");
+  });
+
+  it("reports the workspace default lang — announced, never silent (#579)", () => {
+    const dir = workspaceCopy();
+    const en = run(["doctor", "--workspace", dir]);
+    expect(en.code).toBe(0);
+    expect(en.stdout).toContain("default lang en");
+    expect(doctor([], dir).data?.defaultLang).toBe("en");
+    // A .pascorc defaults.lang overrides the en default — and doctor says so.
+    writeFileSync(
+      join(dir, ".pascorc"),
+      `${JSON.stringify({ workspace: ".", defaults: { lang: "es" } })}\n`,
+    );
+    const es = run(["doctor", "--workspace", dir]);
+    expect(es.code).toBe(0);
+    expect(es.stdout).toContain("default lang es");
+    expect(doctor([], dir).data?.defaultLang).toBe("es");
+  });
+
+  it("a hand-edited .pascorc defaults.lang outside the contract fails closed (config error)", () => {
+    const dir = workspaceCopy();
+    writeFileSync(
+      join(dir, ".pascorc"),
+      `${JSON.stringify({ workspace: ".", defaults: { lang: "pt" } })}\n`,
+    );
+    // doctor reads the default on every run — it must refuse, not cast.
+    const d = run(["doctor", "--workspace", dir]);
+    expect(d.code).toBe(1);
+    expect(d.stderr).toContain("config error");
+    expect(d.stderr).toContain('defaults.lang "pt" is not a contract lang');
+    expect(d.stderr).toContain("allowed: en, es, fr");
+    // The same resolution home serves entity — one check, every consumer.
+    const e = run(["entity", "--json", "--workspace", dir]);
+    expect(e.code).toBe(1);
+    expect(e.stderr).toContain('defaults.lang "pt" is not a contract lang');
+  });
+
+  it("reports the loaded flavor on its one line (#565)", () => {
+    const dir = workspaceCopy();
+    const person = run(["doctor", "--workspace", dir]);
+    expect(person.code).toBe(0);
+    expect(person.stdout).toContain("flavor person");
+    expect(doctor([], dir).data?.flavor).toBe("person");
+    // A brand workspace says brand — the flavor is data, never a guess.
+    writeFileSync(join(dir, "content", "flavor.yaml"), "brand\n");
+    const brand = run(["doctor", "--workspace", dir]);
+    expect(brand.code).toBe(0);
+    expect(brand.stdout).toContain("flavor brand");
+    expect(doctor([], dir).data?.flavor).toBe("brand");
   });
 
   it("emits the frozen --json view inside the standard envelope", () => {

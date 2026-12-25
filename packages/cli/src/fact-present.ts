@@ -53,16 +53,17 @@
  *     `facts/deployments.yaml` (it is still loaded as part of the workspace).
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { projectArtifact } from "@profile-as-code/artifact";
 import type { Lang, LoadedProfile, Platform } from "@profile-as-code/core";
-import { PLATFORMS } from "@profile-as-code/core";
+import { factsDir } from "@profile-as-code/core";
 import {
   artifactPath,
   candidateLangs,
   createArtifactResolver,
   factIdentity,
+  targetedSurfaces,
 } from "./publication.js";
 import { type CatalogState, catalogState, declaredSurfaces } from "./skill-checks.js";
 import { defaultsLang, type Pascorc } from "./workspace.js";
@@ -126,33 +127,6 @@ export interface FactPresentReport {
    *  the fix is adding a bio row, a renderer, or declaring the surface elsewhere. */
   notBuildable: string[];
   findings: FactPresentFinding[];
-}
-
-/**
- * The surfaces the profile TARGETS: the platform rows the user curates a surface
- * for. This is CURATION, not buildability: `pasco build` normally writes an
- * artifact for these, but a curated row can exist for a platform the build cannot
- * produce a body for (a handle without a bio, `github-org` on a person, a
- * whitespace-only bio). The rule distinguishes the two outcomes in the report:
- * `notRun` (declared, not compared) and its `notBuildable` subset, which says the
- * build can never satisfy the advice. Keeping curation and buildability separate
- * is what lets `declared` stay the catalog's meaning (SPEC §7.1) while the
- * `notBuildable` reason is honest (#483/#490).
- *
- * `newsletter` is a curated body of its own: a Substack sheet exists with a
- * publication and no bio row (#483), so its platform is targeted too.
- */
-export function targetedSurfaces(profile: LoadedProfile): string[] {
-  const surfaces = new Set<string>();
-  for (const bio of profile.bios ?? []) surfaces.add(bio.platform);
-  for (const headline of profile.headlines ?? []) surfaces.add(headline.platform);
-  for (const key of Object.keys(profile.active ?? {})) surfaces.add(key);
-  for (const key of Object.keys(profile.keywords?.seo ?? {})) surfaces.add(key);
-  for (const handle of profile.socialHandles ?? []) surfaces.add(handle.platform);
-  if (profile.newsletter !== undefined) surfaces.add(profile.newsletter.platform);
-  return [...surfaces]
-    .filter((surface) => (PLATFORMS as readonly string[]).includes(surface))
-    .sort();
 }
 
 /**
@@ -296,15 +270,97 @@ function compareTokens(
   return findings;
 }
 
-/** The whole-file question §20.1 asks, at this rule's granularity: the projected
- *  texts differ beyond every token above, so the difference is prose the fact scan
- *  cannot attribute — still the surface disagreeing with the SSOT. */
-function textFinding(path: string, surface: string): FactPresentFinding {
+/**
+ * The whole-file question §20.1 asks, at this rule's granularity: the projected
+ * texts differ beyond every token above, so the difference is prose the fact scan
+ * cannot attribute — still the surface disagreeing with the SSOT.
+ *
+ * #578: the finding distinguishes the cause. When the artifact predates the
+ * newest facts/ file, the reader has not built since the last edit — say "run
+ * pasco build first" BEFORE suggesting hand-editing. When no facts file is
+ * newer, the difference is hand-editing. The comparison reads filesystem
+ * mtimes, never a clock.
+ */
+function textFinding(
+  path: string,
+  surface: string,
+  artifactPredatesFacts: boolean,
+): FactPresentFinding {
   return factFinding(
     "fact-present/text-not-in-ssot",
     path,
-    `${surface}: the surface differs from the SSOT render in text no fact token explains — the artifact is stale or hand-edited (run pasco build)`,
+    artifactPredatesFacts
+      ? `${surface}: the surface differs from the SSOT render in text no fact token explains — the artifact predates the current facts/; run pasco build first (a difference that survives a build means the artifact was hand-edited)`
+      : `${surface}: the surface differs from the SSOT render in text no fact token explains — no facts/ file is newer than the artifact, so the difference is hand-editing (run pasco build to restore the SSOT render)`,
   );
+}
+
+/** The facts/ roots whose edit can change some artifact's bytes — they reach
+ *  compile()'s slice or the structuredData assembly. VERIFIED against
+ *  compile.ts, structured-data.ts, every renderer and the paste core:
+ *  `credentials`/`artifacts`/`skills` ARE read by the github-readme renderer
+ *  (index.ts:286,323,343-356), so they stay counted — excluding them would
+ *  let a stale github-readme artifact read as hand-editing. In-workspace
+ *  media lives at `<workspace>/media/`, outside facts/, so it never entered
+ *  this scan. */
+export const RENDER_FEEDING_ROOTS: readonly string[] = [
+  "identity",
+  "experience",
+  "projects",
+  "publications",
+  "skills",
+  "bios",
+  "headlines",
+  "positioning",
+  "audiences",
+  "keywords",
+  "socialHandles",
+  "newsletter",
+  "podcast",
+  "press",
+  "flavor",
+  "active",
+  "credentials",
+  "artifacts",
+  "faq",
+];
+
+/** The facts/ roots verified to reach NO render path — editing one cannot
+ *  make an artifact stale, so it must not flip the text-difference branch to
+ *  "predates the SSOT": the deploy ledger (`deployments`), the release events
+ *  (`releases`), the check catalog (`checks` — it reaches the slice but no
+ *  renderer, the paste core or structuredData reads it), the spoken-languages
+ *  list (`languages`), `education` and `achievements` (read by completeness
+ *  and the log commands, not by compile). The classification is pinned
+ *  mechanically: the fact-present stale test asserts every schema root sits
+ *  in exactly one of the two sets, so a new root fails CI until classified. */
+export const NON_RENDER_ROOTS: readonly string[] = [
+  "deployments",
+  "releases",
+  "checks",
+  "languages",
+  "education",
+  "achievements",
+];
+
+const RENDER_FEEDING = new Set(RENDER_FEEDING_ROOTS);
+
+/** The newest mtime among the SSOT files that feed the render (facts/ or the
+ *  legacy content/ alias — `factsDir` returns the directory NAME, so join it
+ *  to the workspace). Filesystem metadata, not a clock read — deterministic
+ *  for a given tree (#578). Only RENDER_FEEDING_ROOTS count: a newer ledger
+ *  row, catalog edit or log entry must not flip the branch. */
+function newestFactsMtime(workspace: string): number {
+  const dir = join(workspace, factsDir(workspace));
+  if (!existsSync(dir)) return 0;
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!RENDER_FEEDING.has(entry.name.replace(/\.(yaml|yml|toml)$/i, ""))) continue;
+    const mtime = statSync(join(dir, entry.name)).mtimeMs;
+    if (mtime > newest) newest = mtime;
+  }
+  return newest;
 }
 
 /**
@@ -339,6 +395,9 @@ export function factPresentFindings(args: {
   const notRun: string[] = [];
   const notBuildable: string[] = [];
   const findings: FactPresentFinding[] = [];
+  // #578: one reading of the SSOT's newest mtime for the whole run, so every
+  // surface's stale-vs-hand-edited branch compares against the same facts.
+  const factsMtime = newestFactsMtime(args.workspace);
 
   for (const surface of declared) {
     const artifact = artifactPath(args.workspace, surface);
@@ -360,6 +419,9 @@ export function factPresentFindings(args: {
     }
     checked.push(surface);
     const path = relativePath(args.workspace, surface);
+    // #578: the artifact predates the current facts → "run pasco build first";
+    // otherwise the difference is hand-editing.
+    const predates = statSync(artifact).mtimeMs < factsMtime;
     const builtText = projectArtifact(built, surface);
     const builtTokens = tokensOf(builtText);
     const builtIdentity = factIdentity(builtText);
@@ -379,10 +441,10 @@ export function factPresentFindings(args: {
       }
       // A text difference with no token to name is ONE finding, counted like one so
       // the per-lang comparison stays fair.
-      const graded = candidate.length > 0 ? candidate : [textFinding(path, surface)];
+      const graded = candidate.length > 0 ? candidate : [textFinding(path, surface, predates)];
       if (best === undefined || graded.length < best.length) best = graded;
     }
-    if (!matched) findings.push(...(best ?? [textFinding(path, surface)]));
+    if (!matched) findings.push(...(best ?? [textFinding(path, surface, predates)]));
   }
 
   return { catalog: catalogState(), declared, checked, notRun, notBuildable, findings };

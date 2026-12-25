@@ -400,3 +400,28 @@ describe("build — active variant vs a resolved orderKeys (#458)", () => {
     expect(data.data.warnings).toEqual([]);
   });
 });
+
+describe("selection-view lang — a config typo fails as a CONFIG error", () => {
+  it("an unknown view lang is refused at the config home (exit 1), not as usage", () => {
+    const ws = workspace({
+      selection: { views: { v: { platform: "github-readme", lang: "pt" } } },
+    });
+    const b = run(["build", "--view", "v", "--workspace", ws]);
+    expect(b.code).toBe(1);
+    expect(b.stderr).toContain("config error");
+    expect(b.stderr).toContain('unknown lang "pt"');
+    expect(b.stderr).toContain("allowed: en, es, fr");
+    // The same typo through status --selection fails the same way.
+    const s = run(["status", "--selection", "--view", "v", "--workspace", ws]);
+    expect(s.code).toBe(1);
+    expect(s.stderr).toContain('unknown lang "pt"');
+  });
+
+  it("a contract lang in a view still resolves", () => {
+    const ws = workspace({
+      selection: { views: { v: { platform: "github-readme", lang: "es" } } },
+    });
+    const b = run(["build", "--view", "v", "--workspace", ws]);
+    expect(b.code, b.stderr).toBe(0);
+  });
+});

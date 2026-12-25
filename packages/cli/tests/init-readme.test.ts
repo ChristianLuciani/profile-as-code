@@ -228,16 +228,25 @@ describe("scaffolded README references (#385)", () => {
   });
 
   // #387: one home for the cycle (the `--help` block); both templates quote
-  // those four lines verbatim so the two surfaces cannot drift.
+  // those lines verbatim so the two surfaces cannot drift. The block runs from
+  // "The cycle" to the first blank line after its content (fences skipped), so
+  // lines that ride along (flavors #565, check/status #578) are compared too.
   function cycleSteps(text: string): string[] {
     const at = text.indexOf("The cycle");
     if (at < 0) return [];
-    return text
-      .slice(at)
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "" && line !== "```sh" && line !== "```")
-      .slice(1, 5);
+    const lines: string[] = [];
+    let started = false;
+    for (const raw of text.slice(at).split("\n").slice(1)) {
+      const line = raw.trim();
+      if (line === "```sh" || line === "```") continue;
+      if (line === "") {
+        if (started) break;
+        continue;
+      }
+      started = true;
+      lines.push(line);
+    }
+    return lines;
   }
 
   // #390: a scaffold is an on-ramp, not a reference card. The cycle block is
@@ -268,7 +277,20 @@ describe("scaffolded README references (#385)", () => {
 
   it("both templates quote the help cycle verbatim (#387)", () => {
     const steps = cycleSteps(run(["--help"]).stdout);
-    expect(steps).toHaveLength(4);
+    // The four canonical steps, in order — extra lines may ride along (flavors
+    // #565, check/status #578) but these four never move or drift.
+    const joined = steps.join("\n");
+    let at = -1;
+    for (const step of [
+      "pasco init <dir>",
+      "edit facts/*.yaml",
+      "pasco validate",
+      "pasco build [platform]",
+    ]) {
+      const next = joined.indexOf(step, at + 1);
+      expect(next, `cycle step missing or out of order: ${step}`).toBeGreaterThan(at);
+      at = next;
+    }
 
     for (const flavor of [undefined, "brand"] as const) {
       const { readme } = scaffold(flavor);
@@ -276,6 +298,75 @@ describe("scaffolded README references (#385)", () => {
         cycleSteps(readme),
         `template (${flavor ?? "person"}) must quote the help block`,
       ).toEqual(steps);
+    }
+  });
+
+  // #565: the flavor is announced on every surface a blind reader sees — the
+  // help cycle block names both, each README opens with its own in plain words
+  // and points at the other on-ramp by public URL.
+  it("the help cycle block names both flavors (#565)", () => {
+    const steps = cycleSteps(run(["--help"]).stdout).join("\n");
+    expect(steps).toContain("person (default, an individual)");
+    expect(steps).toContain("an organisation");
+    expect(steps).toContain("--flavor brand");
+  });
+
+  it("both READMEs open with their flavor in plain words and point at the other on-ramp (#565)", () => {
+    const person = scaffold();
+    const personHead = person.readme.split("\n").slice(0, 3).join("\n");
+    expect(personHead).toContain("person");
+    expect(person.readme).toContain("pasco init --flavor brand");
+    expect(person.readme).toContain("https://github.com/ChristianLuciani/profile-as-code");
+
+    const brand = scaffold("brand");
+    const brandHead = brand.readme.split("\n").slice(0, 3).join("\n");
+    expect(brandHead).toContain("brand");
+    expect(brand.readme).toContain("pasco init <dir>");
+    expect(brand.readme).toContain("https://github.com/ChristianLuciani/profile-as-code");
+  });
+
+  // #566: a reader who lost the terminal output still finds the default home
+  // and the nested-repo pointer in the README (rule 9: no repo-relative paths).
+  it("both READMEs carry the default home and the nested-repo pointer (#566)", () => {
+    for (const flavor of [undefined, "brand"] as const) {
+      const { readme } = scaffold(flavor);
+      expect(readme).toContain('.pascorc` = `{"workspace": "presence"}');
+      expect(readme).toContain(
+        flavor === "brand" ? "profile-data-<brand-slug>" : "profile-data-<handle>",
+      );
+    }
+  });
+
+  // #578: the order edit → validate → build → check is declared on every
+  // scaffolded surface, with check LAST (it compares the artifact against the
+  // SSOT) and pasco status named as the in-sync question.
+  it("the cycle and the workflow declare validate → build → check in order, with status (#578)", () => {
+    const steps = cycleSteps(run(["--help"]).stdout).join("\n");
+    const validate = steps.indexOf("pasco validate");
+    const build = steps.indexOf("pasco build");
+    const check = steps.indexOf("pasco check");
+    expect(validate).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(validate);
+    expect(check).toBeGreaterThan(build);
+    expect(steps).toContain("pasco status");
+    expect(steps).toContain("runs LAST");
+
+    for (const flavor of [undefined, "brand"] as const) {
+      const { readme } = scaffold(flavor);
+      const workflow = readme.slice(readme.indexOf("## Workflow"));
+      const wValidate = workflow.indexOf("pasco validate");
+      const wBuild = workflow.indexOf("pasco build");
+      const wCheck = workflow.indexOf("pasco check");
+      expect(wValidate, `flavor ${flavor ?? "person"}: workflow validate`).toBeGreaterThan(-1);
+      expect(wBuild, `flavor ${flavor ?? "person"}: workflow build after validate`).toBeGreaterThan(
+        wValidate,
+      );
+      expect(wCheck, `flavor ${flavor ?? "person"}: workflow check after build`).toBeGreaterThan(
+        wBuild,
+      );
+      expect(workflow).toContain("pasco status");
+      // The why: check compares the artifact against the SSOT, so it runs last.
+      expect(readme).toContain("compares the artifact on disk against the SSOT");
     }
   });
 
