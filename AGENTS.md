@@ -107,9 +107,9 @@ per-user private repo (`profile-data`), scaffolded from the template
     ✅/⚠️/🚧 emoji in a status context (a table body row or a pipe-led line), or an
     `npm view … →` reading — unless the line or the one above it carries a legal
     form: an `evidence:` anchor with its sha, membership in a `gen:` block, or
-    provenance (an issue/PR ref, a tracked path, or a command from the closed
-    declared vocabulary — grep, ls, gh, npm, node, pnpm, curl, git, python3, jq,
-    pasco — with at least one argument character). Enforced by
+    provenance (an issue/PR ref, a tracked path, or a backticked command from
+    the closed declared vocabulary — grep, ls, gh, npm, node, pnpm, curl, git,
+    python3, jq, pasco — with at least one argument character). Enforced by
     `scripts/state-claims/check.mjs` (`--check` in CI on README.md, docs/ROADMAP.md
     and docs/USER-GUIDE.md; `--report` prints what the rest of the corpus owes).
     Cita con fecha + sha o genera; no parafrasees el tracker. The gate's header

@@ -616,11 +616,60 @@ check("a gen: close marker inside a fence does not close the region (declared)",
   equal(r.unclosed[0].kind, "gen", "kind");
 });
 
-check("an HTML block is markup, not prose (declared)", () => {
+check("html-block lines are scanned as prose; comment spans are not", () => {
+  // The render shows <div> interiors and trailing prose after a comment close;
+  // the gate scans them. Comment spans themselves are invisible and stripped.
   const source = ["<div>", "cerrado inside html", "</div>", "", "prosa pendiente aquí"].join("\n");
   const { findings } = scan("docs/ROADMAP.md", source);
-  equal(findings.length, 1, "only the prose claim after the HTML block");
-  equal(findings[0].line, 5, "the prose line");
+  equal(
+    findings.map((f) => f.line),
+    [2, 5],
+    "the div-interior claim and the prose claim are both seen",
+  );
+  // A comment-led line with trailing visible prose: the prose is scanned.
+  const trailing = scan("docs/ROADMAP.md", "<!-- nota --> El issue está cerrado.");
+  equal(trailing.findings.length, 1, "trailing prose after a same-line comment is scanned");
+  equal(trailing.findings[0].line, 1, "line number");
+  // A div block swallowing the following prose (no blank line): still scanned.
+  const swallowed = scan(
+    "docs/ROADMAP.md",
+    ["<div>", "x", "</div>", "El issue está cerrado."].join("\n"),
+  );
+  equal(swallowed.findings.length, 1, "prose after </div> without a blank line is scanned");
+  equal(swallowed.findings[0].line, 4, "line number");
+});
+
+check("a citation inside an HTML comment clears nothing", () => {
+  // Comments are invisible in the render: their tokens are not provenance.
+  const above = scan(
+    "docs/ROADMAP.md",
+    ["<!-- `docs/ROADMAP.md` -->", "El issue está cerrado."].join("\n"),
+  );
+  equal(above.findings.length, 1, "a comment citation on the line above does not clear");
+  equal(above.findings[0].line, 2, "line number");
+  const trailing = scan("docs/ROADMAP.md", "El issue está cerrado. <!-- `docs/ROADMAP.md` -->");
+  equal(trailing.findings.length, 1, "a trailing comment citation does not clear");
+  const issueRef = scan("docs/ROADMAP.md", ["<!-- #535 -->", "El issue está cerrado."].join("\n"));
+  equal(issueRef.findings.length, 1, "a comment issue-ref does not clear");
+  // The evidence: anchor is the exception by design — a comment form read raw.
+  const anchor = scan(
+    "docs/ROADMAP.md",
+    ["<!-- evidence: run as_of=abc1234 kind=record -->", "El issue está cerrado."].join("\n"),
+  );
+  equal(anchor.findings.length, 0, "the anchor still clears from the raw line above");
+  // Comment interiors are not scanned.
+  const interior = scan(
+    "docs/ROADMAP.md",
+    ["<!--", "cerrado en comentario", "-->", "prosa limpia"].join("\n"),
+  );
+  equal(interior.findings.length, 0, "comment interior claims are invisible and not scanned");
+  // A backticked marker inside code is not a comment delimiter.
+  const inCode = scan(
+    "docs/ROADMAP.md",
+    ["prose with `<!--` inline", "El issue está cerrado."].join("\n"),
+  );
+  equal(inCode.findings.length, 1, "a backticked <!-- opens no comment state");
+  equal(inCode.findings[0].line, 2, "the claim after is seen");
 });
 
 check(
@@ -639,7 +688,11 @@ check(
         writeFileSync(path.join(dir, file), CLAIM, "utf8");
       }
       const git = (args) => {
-        const result = spawnSync("git", args, { cwd: dir });
+        const result = spawnSync("git", args, {
+          cwd: dir,
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: 30_000,
+        });
         if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed`);
       };
       git(["init", "-q"]);
@@ -878,9 +931,15 @@ function cliCase(name, run) {
       spawnSync(process.execPath, [path.join(here, "check.mjs"), ...args], {
         cwd: dir,
         encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 30_000,
       });
     const git = (args) => {
-      const result = spawnSync("git", args, { cwd: dir });
+      const result = spawnSync("git", args, {
+        cwd: dir,
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 30_000,
+      });
       if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed`);
     };
     try {

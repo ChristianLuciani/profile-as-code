@@ -48,8 +48,10 @@ import { marked } from "marked";
  * pooling: a citation wrapped across a line pair does not clear, and the
  * mitigation is one edit — put the citation on the claim's line. The line
  * above is read literally — across container edges and table rows alike —
- * with one exception: a code line is example text, not a citation, so it
- * clears nothing.
+ * with two exceptions that clear nothing: a code line (example text) and
+ * comment spans (invisible text). Provenance is read on the VISIBLE text of
+ * the line or the one above; the evidence: anchor is the exception by design
+ * — a comment form, read on the raw line.
  *
  * Modes (the staging #534 declares, because a gate born red pushes people to
  * delete the figure instead of fixing it):
@@ -86,8 +88,13 @@ import { marked } from "marked";
  *     Those findings stay WARN on reported-class surfaces (a false
  *     positive costs one edit; refining the heuristic is a follow-up
  *     decision, not a batch of citation edits).
- *   - HTML blocks are not scanned (markup, not prose). Inline HTML inside a
- *     prose line IS scanned, with the line.
+ *   - HTML comment spans are invisible in the render and are stripped before
+ *     scanning (same-line spans and multi-line comment interiors): neither
+ *     their claims nor their citations count. Every other line — including
+ *     html-block lines (`<div>` interiors, trailing prose after a comment
+ *     close) — IS scanned as prose, because the render shows it. Declared
+ *     residuals: an inline comment spanning lines within a paragraph, and
+ *     raw-text element interiors (script/style) — 0 live occurrences.
  *   - the match is LEXICAL on the raw line: markup inside a word
  *     (`cer**rado**`), extra whitespace (`verificado  2026`), or zero-width
  *     characters evade the vocabulary — declared; the lexicon is a tripwire
@@ -144,7 +151,13 @@ const ALLOWLIST_REL = "scripts/state-claims/allowlist.json";
 
 /** The status vocabulary: words that assert state wherever they appear. The
  *  class is the corpus's Spanish status prose plus the command-reading form —
- *  English status words are NOT enforced (rule 10 declares it). */
+ *  English status words are NOT enforced (rule 10 declares it). Declared
+ *  divergence from issue #534's literal list, which also named `checked 20XX`
+ *  and `expect X.Y.Z`: those forms were removed after they flagged legitimate
+ *  dated citations (docs/ci-cd.md's "checked 2026-09-19"); the ratified
+ *  vocabulary is this closed list — widening is a decision for the operator,
+ *  not a default (the issue-surface reconciliation is escalated in PR #606's
+ *  body). */
 const STATUS_WORD =
   /\b(mergead[oa]s?|cerrad[oa]s?|abiert[oa]s?|pendientes?|verificado 20\d\d)\b|\bnpm view\b[^\n]*→/i;
 
@@ -439,6 +452,63 @@ export function classify(source, file = "<source>") {
 }
 
 /**
+ * Index of `token` in `line` at or after `from`, outside backtick code spans
+ * (a marker inside code is example text, not a comment delimiter). Lexical
+ * parity approximation — declared residual for exotic multi-backtick spans.
+ */
+function findToken(line, token, from = 0) {
+  let inCode = false;
+  for (let i = 0; i <= line.length - token.length; i += 1) {
+    if (line[i] === "`") inCode = !inCode;
+    if (i >= from && !inCode && line.startsWith(token, i)) return i;
+  }
+  return -1;
+}
+
+/**
+ * The VISIBLE text of each line: the raw line with HTML comment spans removed.
+ * A comment is invisible in the render, so neither its claims nor its citations
+ * count; the evidence: anchor — a comment form by design — is still read on the
+ * raw line. Comment state spans lines; code lines never update it (markers in
+ * examples are example text). Declared residuals: an inline comment spanning
+ * lines within a paragraph, and raw-text element interiors (script/style) —
+ * 0 live occurrences.
+ */
+function visibleLines(lines, disposition) {
+  const visible = new Array(lines.length).fill("");
+  let inComment = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (disposition[i] === "code") continue;
+    const line = lines[i];
+    let out = "";
+    let pos = 0;
+    while (pos < line.length) {
+      if (inComment) {
+        const close = findToken(line, "-->", pos);
+        if (close === -1) break; // comment interior: nothing visible
+        pos = close + 3;
+        inComment = false;
+        continue;
+      }
+      const open = findToken(line, "<!--", pos);
+      if (open === -1) {
+        out += line.slice(pos);
+        break;
+      }
+      out += line.slice(pos, open);
+      const close = findToken(line, "-->", open + 4);
+      if (close === -1) {
+        inComment = true;
+        break;
+      }
+      pos = close + 3;
+    }
+    visible[i] = out;
+  }
+  return visible;
+}
+
+/**
  * Walk one surface and return its findings plus its unclosed blocks.
  * @param {string} file repo-relative path
  * @param {string} source file text
@@ -450,6 +520,7 @@ export function scanSurface(file, source, tracked) {
   const normalized = source.replace(/\r\n/g, "\n");
   const lines = splitLines(normalized);
   const { disposition, unclosed } = classify(normalized, file);
+  const visible = visibleLines(lines, disposition);
   const findings = [];
   let genOpenAt = null;
 
@@ -467,14 +538,20 @@ export function scanSurface(file, source, tracked) {
       continue;
     }
     if (genOpenAt !== null) continue; // generated content: re-derived, not typed
-    if (disposition[i] === "html" || disposition[i] === "table-head") continue;
-    if (!isClaim(line, disposition[i])) continue;
+    if (disposition[i] === "table-head") continue;
+    // Claims and provenance are read on the VISIBLE text (comment spans
+    // stripped): a citation inside a comment is invisible to the reader and
+    // clears nothing. The evidence: anchor is the exception by design — it is
+    // a comment form, read on the raw line.
+    const text = visible[i];
+    if (!isClaim(text, disposition[i])) continue;
     // Legal forms: on the line itself, or on the line above read literally —
     // except a code line, which is example text and clears nothing.
-    const above = i > 0 && disposition[i - 1] !== "code" ? lines[i - 1] : "";
-    if (ANCHOR.test(line) || ANCHOR.test(above)) continue;
-    if (hasProvenance(line, tracked) || hasProvenance(above, tracked)) continue;
-    findings.push({ file, line: i + 1, text: line.trim().slice(0, 160) });
+    const aboveRaw = i > 0 && disposition[i - 1] !== "code" ? lines[i - 1] : "";
+    const aboveVisible = i > 0 && disposition[i - 1] !== "code" ? visible[i - 1] : "";
+    if (ANCHOR.test(line) || ANCHOR.test(aboveRaw)) continue;
+    if (hasProvenance(text, tracked) || hasProvenance(aboveVisible, tracked)) continue;
+    findings.push({ file, line: i + 1, text: text.trim().slice(0, 160) });
   }
   if (genOpenAt !== null) unclosed.push({ file, line: genOpenAt, kind: "gen" });
   return { findings, unclosed };
