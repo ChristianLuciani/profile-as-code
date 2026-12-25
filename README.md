@@ -35,8 +35,7 @@ requisito (SPEC §9). Tres on-ramps, cada uno con su diferencia de capacidades a
 
 El paquete `@profile-as-code/cli` está **publicado en npm**: la `0.6.0` salió con el tag `v0.6.0` (CHANGELOG `2026-11-18`; `npm view @profile-as-code/cli version` → `0.6.0`, checked 2026-12-03) <!-- evidence: registry as_of=427c508 kind=record -->, así que los dos
 caminos sin cuenta funcionan hoy sin acceso a ningún repo. El template repo (on-ramp A) es
-**público** (verificado 2026-11-12: `gh repo view ChristianLuciani/profile-data-template
---json visibility` → `PUBLIC`, HTTP 200), así que **Use this template** resuelve para cualquiera
+**público** (verificado 2026-11-12: `gh repo view ChristianLuciani/profile-data-template --json visibility` → `PUBLIC`, HTTP 200), así que **Use this template** resuelve para cualquiera
 — la cuenta y el repo siguen siendo el requisito del on-ramp A (STANDARDS community item 10).
 
 El camino **hosted** — un perfil publicado por nosotros, sin cuenta y sin terminal — es un

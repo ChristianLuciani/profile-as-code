@@ -37,6 +37,7 @@ per-user private repo (`profile-data`), scaffolded from the template
 | `scripts/agnostic-check/` | Public-surface gate (CI): no tracked file names a private path/repo/tool a reader cannot open; dated records are out of scope by class, other historical copies/fixtures exempt by file or by the declared names (`names`) | issue #274 · #369 · rule 9 · offline; self-tested |
 | `scripts/release-rehearsal/` | Pre-publish rehearsal of the seam cohort: publish order, packed manifests, `workspace:*` rewrite — packs, publishes nothing | issue #313 · offline; runs on manifest PRs and as a barrier inside `release.yml` |
 | `scripts/release/` | Maintainer front desk for cutting a release: preconditions (`check`, fetches origin; `--offline` skips), tag + push (`cut`, refuses without `--yes`), the Pages override (`pages`), post-publish verification (`verify`) | publishes nothing — the tag run does; self-tested without network |
+| `scripts/state-claims/` | State-claims gate (CI): no doc asserts state without a legal form on the line or the one above (rule 10) | issues #534/#602 · marked-based, runs after `pnpm install`; self-tested |
 
 ## Rules for agents (in addition to CONTRIBUTING.md)
 
@@ -100,6 +101,20 @@ per-user private repo (`profile-data`), scaffolded from the template
    exempt in `scripts/agnostic-check/allowlist.json` by FILE, or by the private
    NAMES an entry declares (`names`, values from the inventory's `privateNames`)
    — the file stays scanned for every other name — never by phrase (#274/#369).
+10. **State is cited, never asserted (#534).** A doc may not assert state — the
+    Spanish status stems (mergeado · cerrado · abierto · pendiente · «verificado
+    20XX»; the closed vocabulary lives in `scripts/state-claims/check.mjs`), the
+    ✅/⚠️/🚧 emoji in a status context (a table body row or a pipe-led line), or an
+    `npm view … →` reading — unless the line or the one above it carries a legal
+    form: an `evidence:` anchor with its sha, membership in a `gen:` block, or
+    provenance (an issue/PR ref, a tracked path, or a backticked command from
+    the closed declared vocabulary — grep, ls, gh, npm, node, pnpm, curl, git,
+    python3, jq, pasco — with at least one argument character). Enforced by
+    `scripts/state-claims/check.mjs` (`--check` in CI on README.md, docs/ROADMAP.md
+    and docs/USER-GUIDE.md; `--report` prints what the rest of the corpus owes).
+    Cita con fecha + sha o genera; no parafrasees el tracker. The gate's header
+    declares the exact semantics and the blind spots; widening any vocabulary is
+    a decision, not a default.
 
 ## Commands
 
@@ -115,6 +130,7 @@ node scripts/gen-packages/gen.mjs --check    # assert the Map covers every packa
 node scripts/spec-drefs/check.mjs --check    # assert every D-ref resolves to a SPEC §5 row
 node scripts/agnostic-check/check.mjs        # assert no surface names a private target (#274)
 node scripts/evidence-gate/check.mjs         # assert run-citations are anchored reachably
+node scripts/state-claims/check.mjs --check  # assert no doc asserts state without a citation (#534)
 pnpm rehearse:release                        # pack the seam cohort + assert order/manifests, publishes nothing
 pnpm release:check                           # release preconditions — fetches origin (version · CHANGELOG · tip · unused tag)
 pnpm release:cut -- --yes                    # tag + push the checked commit (human-run; the tag run publishes)

@@ -302,6 +302,27 @@ jobs:
         if: hashFiles('package.json') != ''
         run: pnpm install --frozen-lockfile
 
+      # Issue #534 (AGENTS rule 10): a doc may CITE state, never assert it.
+      # The rule is stated in AGENTS.md rule 10 — self-contained — and
+      # this step enforces it. `--check` gates the three live surfaces (README,
+      # ROADMAP, USER-GUIDE); the same script REPORTS the rest — a gate that
+      # fails CI for prose it did not clean pushes people to delete the figure
+      # instead of citing it. Dated records are out of scope by class — exactly
+      # the two classes rule 8/9 names (`CHANGELOG.md`, `docs/research/**`) — and
+      # `scripts/state-claims/allowlist.json` carries a reason + removal trigger
+      # for anything else (an entry that suppresses no FINDING warns; an entry can
+      # never match a gated surface, E-GATE). Unclosed blocks FAIL closed (the
+      # gate header owns the kinds): they would silence every claim after them.
+      # Issue #602: block structure comes from `marked` (a real CommonMark
+      # parser), not a hand-rolled subset — so unlike the zero-dep gates above,
+      # this step runs AFTER `pnpm install` (marked is a devDependency). The
+      # self-test first plants each defect the gate claims to refuse.
+      - name: State claims are cited, not asserted (#534)
+        if: hashFiles('package.json') != ''
+        run: |
+          node scripts/state-claims/test.mjs
+          node scripts/state-claims/check.mjs --check
+
       # Issue #201 / #277: project the documentation into the page and gate the
       # WHOLE page — ids, in-page anchors and local paths on every generated
       # page, no `<script>`, no external asset. `site/docs/` is gitignored: the
