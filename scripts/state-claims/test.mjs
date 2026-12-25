@@ -579,6 +579,46 @@ check("an unclosed HTML comment running to EOF fails closed (declared)", () => {
   equal(scan("docs/ROADMAP.md", div).unclosed.length, 0, "div-kind block to EOF is not reported");
 });
 
+check("an inline comment span may not cross a blank line or reach EOF open (fail-closed)", () => {
+  // CommonMark ends the paragraph at the blank line and renders the unclosed
+  // mid-line opener as literal, VISIBLE text — the gate must see the tail and
+  // refuse the surface, never silently hide it.
+  const crossesBlank = scan(
+    "docs/ROADMAP.md",
+    ["prosa con <!-- typo aquí", "", "El issue está cerrado."].join("\n"),
+  );
+  equal(crossesBlank.unclosed.length, 1, "inline span crossing a blank line is unclosed");
+  equal(crossesBlank.unclosed[0].kind, "html", "kind");
+  equal(crossesBlank.unclosed[0].line, 1, "the opener line");
+  equal(crossesBlank.findings.length, 1, "the tail claim is seen, not hidden");
+  equal(crossesBlank.findings[0].line, 3, "the tail claim's line");
+  let threw = false;
+  try {
+    verdict({ findings: [], unclosed: crossesBlank.unclosed, unused: [] }, { check: false });
+  } catch (error) {
+    threw = error instanceof GateError;
+  }
+  assert(threw, "verdict refuses the inline unclosed span in report mode too");
+  const atEof = scan("docs/ROADMAP.md", ["prosa con <!-- typo", "más prosa"].join("\n"));
+  equal(atEof.unclosed.length, 1, "inline span open at EOF is unclosed");
+  equal(atEof.unclosed[0].line, 1, "the opener line");
+  // A span that closes within its paragraph (across a soft break) is legal.
+  const inParagraph = scan(
+    "docs/ROADMAP.md",
+    ["prosa con <!-- nota", "interior --> visible", "", "El issue está cerrado."].join("\n"),
+  );
+  equal(inParagraph.unclosed.length, 0, "a span closing within its paragraph is legal");
+  equal(inParagraph.findings.length, 1, "the claim after the paragraph is scanned");
+  equal(inParagraph.findings[0].line, 4, "line number");
+  // A block-level span may cross blank lines (block semantics; classify owns EOF).
+  const blockSpan = scan(
+    "docs/ROADMAP.md",
+    ["<!--", "", "interior", "-->", "", "prosa limpia"].join("\n"),
+  );
+  equal(blockSpan.unclosed.length, 0, "a block span crossing a blank line is legal");
+  equal(blockSpan.findings.length, 0, "nothing to flag");
+});
+
 check("a list-marker-prefixed pipe-led emoji line is a claim (declared context)", () => {
   const source = "- | M7 | ✅ | done |";
   equal(

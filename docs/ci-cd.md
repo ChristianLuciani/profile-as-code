@@ -235,9 +235,9 @@ One job, **`ci`**, required on every PR and push to `main`:
    the one above: an `evidence:` anchor, `gen:` block membership, or provenance.
    `--check` gates README.md, docs/ROADMAP.md and docs/USER-GUIDE.md; the rest of
    the corpus reports. Block structure comes from `marked`, so — unlike the
-   zero-dep gates above — it runs after install; unclosed `gen:` blocks and
-   fences fail closed, and the allowlist carries reason + removal trigger per
-   file, never over a gated surface) →
+   zero-dep gates above — it runs after install; unclosed blocks fail closed (the
+   gate header owns the kinds), and the allowlist carries reason + removal trigger
+   per file, never over a gated surface) →
    **project page** (`scripts/site-check`, issues #201/#277 — it moved here from
    the pre-install block: since #277 the gate runs over the documentation pages
    PROJECTED from the Markdown, which needs `marked` installed. It projects

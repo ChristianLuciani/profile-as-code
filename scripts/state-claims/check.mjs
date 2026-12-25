@@ -92,9 +92,11 @@ import { marked } from "marked";
  *     scanning (same-line spans and multi-line comment interiors): neither
  *     their claims nor their citations count. Every other line — including
  *     html-block lines (`<div>` interiors, trailing prose after a comment
- *     close) — IS scanned as prose, because the render shows it. Declared
- *     residuals: an inline comment spanning lines within a paragraph, and
- *     raw-text element interiors (script/style) — 0 live occurrences.
+ *     close) — IS scanned as prose, because the render shows it. Which spans
+ *     are legal and which fail closed is declared in the fail-closed rule
+ *     below. Declared residuals: an inline span crossing a non-blank block
+ *     boundary, container-marked blank lines (`>`, `-`) not seen as blank,
+ *     and raw-text element interiors (script/style) — 0 live occurrences.
  *   - the match is LEXICAL on the raw line: markup inside a word
  *     (`cer**rado**`), extra whitespace (`verificado  2026`), or zero-width
  *     characters evade the vocabulary — declared; the lexicon is a tripwire
@@ -118,10 +120,10 @@ import { marked } from "marked";
  *     missing — which is the behaviour the rule wants anyway.
  *
  * Fail-closed, three block kinds: an unclosed `gen:` block, an unclosed code
- * fence, or an unclosed HTML comment that runs to the document's last
- * non-blank line throws — each would silence every claim after it. The checks
- * are mechanical, not semantic: a fence is reported when its raw carries no
- * closing fence line AND its block reaches the last non-blank line (a fence
+ * fence, or an unclosed HTML comment throws — each would silence every claim
+ * after it. The checks are mechanical, not semantic: a fence is reported when
+ * its raw carries no closing fence line AND its block reaches the last
+ * non-blank line (a fence
  * that ends at its container's exit with content following is legal CommonMark
  * and is not reported; one whose container ends at the document tail — only
  * blank lines after — IS reported, because the gate cannot distinguish it
@@ -129,7 +131,10 @@ import { marked } from "marked";
  * an HTML comment is reported when its block opened with `<!--`, carries no
  * `-->`, and reaches the last non-blank line — container-nested blocks are
  * checked on their own view, so a quoted or list-item comment at the document
- * tail is reported too. Declared residual: the other HTML block openers
+ * tail is reported too; an inline span (opened mid-line) is reported when it
+ * crosses a blank or code line or reaches EOF open — CommonMark renders that
+ * opener as literal, VISIBLE text, so the gate refuses instead of hiding the
+ * tail. Declared residual: the other HTML block openers
  * (a <div>-kind block, CDATA `<![CDATA[`, processing instructions `<?`,
  * declarations `<!A`) running to EOF are parser-legal — each ends at EOF per
  * CommonMark when its closer never comes — and are NOT reported; naming every
@@ -466,20 +471,32 @@ function findToken(line, token, from = 0) {
 }
 
 /**
- * The VISIBLE text of each line: the raw line with HTML comment spans removed.
+ * The VISIBLE text of each line: the raw line with HTML comment spans removed,
+ * plus the unclosed inline spans the render would show as literal text.
  * A comment is invisible in the render, so neither its claims nor its citations
  * count; the evidence: anchor — a comment form by design — is still read on the
  * raw line. Comment state spans lines; code lines never update it (markers in
- * examples are example text). Declared residuals: an inline comment spanning
- * lines within a paragraph, and raw-text element interiors (script/style) —
- * 0 live occurrences.
+ * examples are example text). An INLINE span (opened mid-line) may not cross a
+ * blank or code line and may not reach EOF open: CommonMark ends the paragraph
+ * there and renders the unclosed opener as literal, VISIBLE text, so the gate
+ * refuses (unclosed, kind "html" — E-GATE in both modes) instead of silently
+ * hiding the tail. A BLOCK span (opener line disposition "html") follows block
+ * semantics — it may cross blank lines, and its EOF case is classify's own
+ * unclosed check.
  */
-function visibleLines(lines, disposition) {
+function visibleLines(lines, disposition, file) {
   const visible = new Array(lines.length).fill("");
+  const unclosed = [];
   let inComment = false;
+  let openAt = -1;
+  let openBlock = false;
   for (let i = 0; i < lines.length; i += 1) {
-    if (disposition[i] === "code") continue;
     const line = lines[i];
+    if (inComment && !openBlock && (disposition[i] === "code" || /^\s*$/.test(line))) {
+      unclosed.push({ file, line: openAt + 1, kind: "html" });
+      inComment = false;
+    }
+    if (disposition[i] === "code") continue;
     let out = "";
     let pos = 0;
     while (pos < line.length) {
@@ -499,13 +516,18 @@ function visibleLines(lines, disposition) {
       const close = findToken(line, "-->", open + 4);
       if (close === -1) {
         inComment = true;
+        openAt = i;
+        openBlock = disposition[i] === "html";
         break;
       }
       pos = close + 3;
     }
     visible[i] = out;
   }
-  return visible;
+  if (inComment && !openBlock) {
+    unclosed.push({ file, line: openAt + 1, kind: "html" });
+  }
+  return { visible, unclosed };
 }
 
 /**
@@ -520,7 +542,8 @@ export function scanSurface(file, source, tracked) {
   const normalized = source.replace(/\r\n/g, "\n");
   const lines = splitLines(normalized);
   const { disposition, unclosed } = classify(normalized, file);
-  const visible = visibleLines(lines, disposition);
+  const { visible, unclosed: inlineUnclosed } = visibleLines(lines, disposition, file);
+  unclosed.push(...inlineUnclosed);
   const findings = [];
   let genOpenAt = null;
 
